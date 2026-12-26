@@ -45,7 +45,13 @@ Công cụ dịch manga/comic trực tiếp trên màn hình (Overlay) dành cho
 
 Nếu Windows báo thiếu thư viện Visual C++ hoặc ứng dụng không khởi động, hãy cài **[Microsoft Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe)**.
 
-**Tesseract OCR là tùy chọn:** chỉ cần cài khi muốn sử dụng chế độ *Quét chữ* hoàn toàn trên máy. Tesseract không bắt buộc để dùng nhận diện bóng thoại offline và dịch qua Gemini/Groq.
+**Tesseract OCR là tùy chọn:** chỉ cần cài khi muốn sử dụng chế độ *Quét chữ* hoàn toàn trên máy. Tesseract không bắt buộc để dùng nhận diện bóng thoại offline và dịch qua Gemini/Groq. Tesseract **không được đóng gói sẵn** trong file ứng dụng; bạn cần cài riêng:
+
+1. Mở ứng dụng, vào **Không gian dịch** và chọn chế độ **Quét chữ (OCR Local)**.
+2. Bấm **Cài Tesseract OCR** để mở [trang tải Tesseract cho Windows](https://github.com/UB-Mannheim/tesseract/wiki), rồi tải và cài đặt Tesseract.
+3. Chọn ngôn ngữ nguồn trong ứng dụng và bấm **Tải gói OCR ngôn ngữ nguồn** (hoặc **Tải bộ Nhật · Việt · Anh**).
+
+Sau khi cài Tesseract và tải gói ngôn ngữ tương ứng, bạn có thể dùng OCR Local. Chế độ này xử lý ảnh trên máy và không dùng quota API.
 
 **Checksum bản phát hành `v1.0.0`:**
 
@@ -80,7 +86,7 @@ f87493f7b8916c4cac4758dbc8146f38ab9ab287a31fcaa295011d54123e2020
 3. **Đóng gói bản `.exe` (`--noconsole`) và `.zip`:**
    - Nhấp đúp **`build_cpu.bat`**. Kết quả xuất ra tại `dist\MangaTransCTD\` và `MangaTransCTD-Windows-x64.zip`.
 
-*(Nếu dùng chế độ **Quét chữ** OCR Local, cài thêm Tesseract OCR cho Windows và tải gói ngôn ngữ ngay trong giao diện.)*
+*(Nếu dùng chế độ **Quét chữ** OCR Local, cài Tesseract theo hướng dẫn ở trên và tải gói ngôn ngữ ngay trong giao diện.)*
 
 ---
 
