@@ -1,5 +1,7 @@
 # MangaTrans CTD
 
+> **English Summary:** Windows overlay manga/comic translator using offline **Comic Text Detector** (`comic-text-detector.onnx` via OpenCV DNN CPU), **PySide6 + QML** UI, **Gemini / Groq API** (with latency check, error notices, and fallback), optional local OCR via **Tesseract**, and middle-click reading mode (`WH_MOUSE_LL`).
+
 Công cụ dịch manga/comic trực tiếp trên màn hình (Overlay) dành cho Windows.
 Ứng dụng kết hợp mô hình nhận diện bóng thoại **Comic Text Detector (ONNX)** chạy offline bằng **OpenCV DNN CPU**, giao diện **PySide6 + QML**, và dịch qua **Gemini / Groq API** (hoặc **OCR Local** bằng Tesseract).
 
