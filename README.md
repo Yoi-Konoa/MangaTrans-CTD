@@ -76,3 +76,11 @@ Công cụ dịch manga/comic trực tiếp trên màn hình (Overlay) dành cho
 - Nếu màn hình laptop để tỉ lệ **125% – 150%** khiến giao diện bị hẹp hoặc cắt chữ:
   - **Không nên** bật *Override High DPI Scaling* trong Windows Properties vì có thể làm lệch tọa độ chụp (`mss`) và overlay.
   - Cách khắc phục: kéo rộng cửa sổ bảng điều khiển, hoặc tạm đặt **Display Scale của Windows về 100%** khi sử dụng.
+---
+## 🍜 Tiếp sức cho tác giả
+
+Tool miễn phí, mã nguồn mở. Nếu bạn thấy nó chạy mượt và muốn tiếp thêm kinh phí duy trì (hoặc mua gói mì/ly trà sữa cho tác giả thức đêm fix bug):
+
+- **Bank:** SACOMBANK — `0705113338` — `LUU PHUC THINH`
+
+Không donate cũng không sao cả, bấm cho repo một ⭐ **Star** hoặc báo lỗi ở mục **Issues** là quá quý rồi!
