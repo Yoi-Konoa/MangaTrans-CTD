@@ -43,6 +43,17 @@ Công cụ dịch manga/comic trực tiếp trên màn hình (Overlay) dành cho
 4. Vào tab **API & dịch**, dán **Gemini API Key** và/hoặc **Groq API Key** → bấm **Lưu cấu hình** → **Test kết nối**.
 5. Quay lại **Không gian dịch**, bấm **Bắt đầu** (hoặc `Alt + Q`) để chọn vùng đọc truyện, sau đó bấm `Alt + W` hoặc **chuột giữa** để dịch.
 
+Nếu Windows báo thiếu thư viện Visual C++ hoặc ứng dụng không khởi động, hãy cài **[Microsoft Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe)**.
+
+**Tesseract OCR là tùy chọn:** chỉ cần cài khi muốn sử dụng chế độ *Quét chữ* hoàn toàn trên máy. Tesseract không bắt buộc để dùng nhận diện bóng thoại offline và dịch qua Gemini/Groq.
+
+**Checksum bản phát hành `v1.0.0`:**
+
+```text
+SHA256  MangaTransCTD-Windows-x64.zip
+f87493f7b8916c4cac4758dbc8146f38ab9ab287a31fcaa295011d54123e2020
+```
+
 ---
 
 ## Phím tắt
@@ -70,6 +81,12 @@ Công cụ dịch manga/comic trực tiếp trên màn hình (Overlay) dành cho
    - Nhấp đúp **`build_cpu.bat`**. Kết quả xuất ra tại `dist\MangaTransCTD\` và `MangaTransCTD-Windows-x64.zip`.
 
 *(Nếu dùng chế độ **Quét chữ** OCR Local, cài thêm Tesseract OCR cho Windows và tải gói ngôn ngữ ngay trong giao diện.)*
+
+---
+
+## Giấy phép
+
+Mã nguồn được phát hành theo [MIT License](LICENSE).
 
 ---
 
