@@ -1,0 +1,24 @@
+# Python & virtual environment
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.pyo
+
+# PyInstaller & build/release artifacts
+build/
+dist/
+*.spec
+*.zip
+
+# Large model weights (download from Releases)
+*.onnx
+
+# Local config, logs & debug outputs
+config.json
+*.log
+debug_*.jpg
+
+# OS metadata
+.DS_Store
+Thumbs.db
