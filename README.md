@@ -1,9 +1,21 @@
-# MangaTrans CTD
+# MangaTrans CTD — Windows Manga Overlay Translator
 
-> **English Summary:** Windows overlay manga/comic translator using offline **Comic Text Detector** (`comic-text-detector.onnx` via OpenCV DNN CPU), **PySide6 + QML** UI, **Gemini / Groq API** (with latency check, error notices, and fallback), optional local OCR via **Tesseract**, and middle-click reading mode (`WH_MOUSE_LL`).
+Translate manga and comics while reading on Windows. MangaTrans CTD detects speech bubbles locally with **Comic Text Detector (ONNX)** on CPU, then translates with **Gemini or Groq**. It also offers optional **local Tesseract OCR**, so OCR-only scans stay on your device.
 
-Công cụ dịch manga/comic trực tiếp trên màn hình (Overlay) dành cho Windows.
-Ứng dụng kết hợp mô hình nhận diện bóng thoại **Comic Text Detector (ONNX)** chạy offline bằng **OpenCV DNN CPU**, giao diện **PySide6 + QML**, và dịch qua **Gemini / Groq API** (hoặc **OCR Local** bằng Tesseract).
+[![Latest release](https://img.shields.io/github/v/release/Yoi-Konoa/MangaTrans-CTD?label=download)](../../releases/latest)
+[![MIT License](https://img.shields.io/github/license/Yoi-Konoa/MangaTrans-CTD)](LICENSE)
+
+**Windows x64 · No dedicated GPU required · PySide6 + QML**
+
+Công cụ dịch manga/comic trực tiếp trên màn hình Windows. Ứng dụng nhận diện bóng thoại offline bằng **Comic Text Detector (ONNX)** chạy CPU, dịch qua **Gemini/Groq**, và có OCR local tùy chọn bằng **Tesseract**.
+
+## Quick start (English)
+
+1. Download **`MangaTransCTD-Windows-x64.zip`** from [Releases](../../releases/latest) and extract the complete folder.
+2. Run **`MangaTransCTD.exe`**, open **API & dịch**, add a Gemini and/or Groq API key, then save and test the connection.
+3. Open **Không gian dịch**, press **Bắt đầu** (or `Alt + Q`) to select the manga area, then press `Alt + W` or middle-click to translate.
+
+The Tesseract installation is only needed for **Local OCR** mode. Bubble detection and cloud translation work without Tesseract.
 
 ---
 
