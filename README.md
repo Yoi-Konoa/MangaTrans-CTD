@@ -32,6 +32,7 @@
 <p align="center">
   <a href="assets/demo.mp4">▶ Watch 13s Demo Video (<code>assets/demo.mp4</code>)</a>
 </p>
+(VIDEO WAS PLAYED AT 1.3x SPEED)
 
 ---
 
