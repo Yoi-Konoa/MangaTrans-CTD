@@ -7,7 +7,7 @@
   <img src="https://img.shields.io/badge/ONNX-OpenCV%20DNN%20CPU-5C3EE8?style=flat-square&logo=onnx&logoColor=white" alt="ONNX OpenCV DNN CPU">
   <img src="https://img.shields.io/badge/UI-PySide6%20%2B%20QML-41CD52?style=flat-square&logo=qt&logoColor=white" alt="PySide6 + QML">
   <img src="https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows&logoColor=white" alt="Windows x64">
-  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/Yoi-Konoa/MangaTrans-CTD?style=flat-square&label=download" alt="Latest release"></a>
+  <a href="https://github.com/Yoi-Konoa/MangaTrans-CTD/releases/latest"><img src="https://img.shields.io/github/v/release/Yoi-Konoa/MangaTrans-CTD?style=flat-square&label=download" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square" alt="License: MIT"></a>
 </p>
 
@@ -63,9 +63,45 @@
 
 ---
 
-## Quick Start (Run from Source)
+## Quick Start (Windows x64 Release)
 
-> **Note:** Pre-built `.exe` packages for `v1.0.1` will be uploaded to the **Releases** section later. For now, please run directly from source using the steps below.
+The pre-built **`v1.0.1`** package is available on [**GitHub Releases**](https://github.com/Yoi-Konoa/MangaTrans-CTD/releases/tag/v1.0.1) — **no Python installation required**.
+
+1. **Download** [`MangaTransCTD-Windows-x64.zip`](https://github.com/Yoi-Konoa/MangaTrans-CTD/releases/download/v1.0.1/MangaTransCTD-Windows-x64.zip) (~291 MiB / ~305 MB). The archive already bundles `MangaTransCTD.exe`, `comic-text-detector.onnx`, `_internal\`, UI locales, and app icons.
+2. *(Recommended)* **Verify the SHA-256 checksum** in PowerShell:
+
+   ```powershell
+   Get-FileHash .\MangaTransCTD-Windows-x64.zip -Algorithm SHA256
+   ```
+
+   **Expected checksum (`v1.0.1`):**
+
+   ```text
+   SHA256  MangaTransCTD-Windows-x64.zip
+   512a836cda401721460e2058ce5db0176cf1c07fccc318655ce92ad4de786652
+   ```
+
+3. **Extract** the entire archive into a dedicated folder, keeping `MangaTransCTD.exe`, `comic-text-detector.onnx`, and the `_internal` folder together at the same level.
+4. **Install Visual C++ runtime (if needed):** If Windows reports missing Visual C++ DLLs or the app fails to launch, install [Microsoft Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+5. **Run `MangaTransCTD.exe`**, open **API & Translation**, paste your **Gemini API Key** and/or **Groq API Key** → click **Save settings** → **Test connection**.
+6. Switch back to **Workspace**, click **Start** (or press `Alt + Q`) to select your reading area, then press `Alt + W` or **middle-click** to translate.
+
+---
+
+## Upgrading from `v1.0.0` to `v1.0.1`
+
+1. Close any running instance of `MangaTransCTD.exe` (also check the Windows system tray).
+2. Extract the `v1.0.1` archive into a **clean folder** (or remove the previous `MangaTransCTD` folder first so files from `v1.0.0` and `v1.0.1` do not mix).
+3. **Settings and API keys are kept automatically:**
+   - Gemini/Groq API keys remain in Windows Credential Manager (`keyring`).
+   - General settings remain in `%LOCALAPPDATA%\MangaTransCTD\config.json`.
+4. **UI language default:** On first launch of `v1.0.1`, the interface defaults to **English** (`en`) if `"language"` is not yet saved in `config.json`. Use the language selector in the top bar to switch instantly to **Tiếng Việt**, **日本語**, or **한국어** without restarting.
+
+> Previous release archive and source snapshot remain accessible at tag [`v1.0.0`](https://github.com/Yoi-Konoa/MangaTrans-CTD/releases/tag/v1.0.0) (SHA-256: `f87493f7b8916c4cac4758dbc8146f38ab9ab287a31fcaa295011d54123e2020`).
+
+---
+
+## Run from Source & Build (Developers)
 
 **Requirements:** Windows x64, Python 3.12+ x64, and [Microsoft Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe).
 
@@ -76,9 +112,9 @@
    cd MangaTrans-CTD
    ```
 
-2. **Download the ONNX model (excluded from git due to size ~90 MB):**
-   - Download **`comic-text-detector.onnx`** from [mayocream/comic-text-detector-onnx on Hugging Face](https://huggingface.co/mayocream/comic-text-detector-onnx/resolve/main/comic-text-detector.onnx).
-   - Place `comic-text-detector.onnx` in the **same directory** as `manga_trans_gui_back.py`.
+2. **Download the ONNX model manually:**
+   - `comic-text-detector.onnx` (~90 MB) is excluded from git and is **not auto-downloaded** by the app or build script.
+   - Download **`comic-text-detector.onnx`** from [mayocream/comic-text-detector-onnx on Hugging Face](https://huggingface.co/mayocream/comic-text-detector-onnx/resolve/main/comic-text-detector.onnx) and place it in the **same directory** as `manga_trans_gui_back.py`.
 
 3. **Install dependencies and run:**
 
@@ -87,14 +123,11 @@
    python manga_trans_gui_back.py
    ```
 
-   Or simply double-click **`run_cpu.bat`** (automatically creates `.venv`, installs `requirements.txt`, and launches the app).
+   Or double-click **`run_cpu.bat`** (automatically creates `.venv`, installs `requirements.txt`, and launches the app).
 
-4. **Configure API keys & start reading:**
-   - Open **API & Translation**, paste your **Gemini API Key** and/or **Groq API Key**, then click **Save settings** and **Test connection**.
-   - Return to **Workspace**, click **Start** (or press `Alt + Q`) to select the reading area, then press `Alt + W` or **middle-click** to translate.
-
-5. *(Optional)* **Build a standalone `.exe` (`--noconsole`) and `.zip`:**
-   - Double-click **`build_cpu.bat`**. Outputs are written to `dist\MangaTransCTD\` and `MangaTransCTD-Windows-x64.zip`.
+4. *(Optional)* **Build a standalone `.exe` (`--noconsole`) and `.zip` on Windows:**
+   - Make sure `comic-text-detector.onnx` is present next to `build_cpu.bat` before building.
+   - Double-click **`build_cpu.bat`**. Outputs are written to `dist\MangaTransCTD\` (or `..\02_ChayThu\MangaTransCTD\` if that folder exists) and `MangaTransCTD-Windows-x64.zip`.
 
 ---
 
@@ -120,11 +153,24 @@
 
 ---
 
-## Display Scaling Notes (125%–150% Laptops)
+## Changelog
 
-- If Windows scaling at **125%–150%** cramps the UI or clips labels:
-  - **Avoid** enabling *Override High DPI Scaling* in Windows Properties, as it can throw off `mss` capture coordinates and overlay alignment.
-  - Workaround: widen the control window, or temporarily set **Windows Display Scale to 100%** while reading.
+### `v1.0.1`
+- **4-language hot-switchable UI:** Added **English** (default), **Tiếng Việt**, **日本語**, and **한국어** (`locales/*.json`, 207 keys each, 100% key parity) with CJK/Hangul font fallbacks.
+- **Official app icon:** Embedded multi-resolution `assets/logo.ico` into `MangaTransCTD.exe`, the main window, Windows taskbar (`AppUserModelID`), and system tray.
+- **Smart site/window locking:** Auto-whitelists the active reading site from the browser title (with HWND fallback and customizable `blocked_tabs`) and clears stale overlays immediately on chapter/title changes.
+- **Vertical manga pipeline & Unicode path fixes:** Switched OpenCV ONNX loading to an in-memory buffer for non-ASCII paths, tightened furigana filtering, capped vertical bubble grouping thresholds, and clamped overlay boxes inside viewport bounds.
+- **Logging stability under `--noconsole`:** Fixed `QTextCursor.MoveOperation.End` for PySide6 6.12+ and guaranteed UTF-8 log output to both the **Logs** tab and `%LOCALAPPDATA%\MangaTransCTD\runtime.log`.
+
+---
+
+## Known Issues & Limitations
+
+- **Windows x64 only:** Relies on Win32 hooks (`WH_MOUSE_LL`), `ctypes.windll`, and Windows Credential Manager (`WinVaultKeyring`); Linux and macOS are not supported.
+- **Display Scaling (125%–150% laptops):** If Windows scaling at **125%–150%** cramps the UI or clips labels, **avoid** enabling *Override High DPI Scaling* in Windows Properties, as it can throw off `mss` capture coordinates and overlay alignment. Workaround: widen the control window, or temporarily set **Windows Display Scale to 100%** while reading.
+- **Manual ONNX model download for source/build:** `comic-text-detector.onnx` is bundled inside pre-built Release `.zip` archives, but developers running from source or running `build_cpu.bat` must download it manually first (`CTD_MODEL_URL` is currently a reference constant only).
+- **Build & CI:** `build_cpu.bat` only runs locally on Windows; automated test suites and GitHub Actions release workflows are not yet configured.
+- **Provider model availability:** Gemini/Groq model IDs configured in `manga_trans_gui_back.py` depend on upstream API availability — use **API & Translation → Test connection** to verify your keys and active models.
 
 ---
 
