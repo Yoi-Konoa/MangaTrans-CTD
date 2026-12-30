@@ -25,13 +25,11 @@
 
 ## Demo
 
-<p align="center">
-  <video src="assets/demo.mp4" controls muted loop width="720"></video>
-</p>
 
-<p align="center">
-  <a href="assets/demo.mp4">▶ Watch 13s Demo Video (<code>assets/demo.mp4</code>)</a>
-</p>
+
+https://github.com/user-attachments/assets/1a9fc9b0-58dc-4ecb-a28d-aef2b9d70586
+
+
 (VIDEO WAS PLAYED AT 1.3x SPEED)
 
 ---
