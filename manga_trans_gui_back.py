@@ -38,6 +38,10 @@ except Exception:
         ctypes.windll.user32.SetProcessDPIAware()
     except Exception:
         pass
+try:
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("MangaTransCTD.App.1")
+except Exception:
+    pass
 
 from PySide6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
@@ -45,11 +49,31 @@ from PySide6.QtWidgets import (
     QGridLayout, QInputDialog, QMessageBox, QSystemTrayIcon, QMenu, QStyle, QTabWidget, QScrollArea
 )
 from PySide6.QtCore import Qt, QRect, Signal as pyqtSignal, Slot, Property, QObject, QTimer, QUrl
-from PySide6.QtGui import QAction, QPainter, QColor, QFont, QPen, QFontMetrics, QTextCursor
+from PySide6.QtGui import QAction, QPainter, QColor, QFont, QPen, QFontMetrics, QTextCursor, QIcon
 from PySide6.QtQuickWidgets import QQuickWidget
 
 # ================== CẤU HÌNH MẶC ĐỊNH ==================
 APP_DIR = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
+
+
+def resource_path(rel_path):
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    candidate = base / rel_path
+    if candidate.exists():
+        return candidate
+    return APP_DIR / rel_path
+
+
+def load_app_icon(app=None):
+    for rel in ("assets/logo.ico", "assets/logo.png"):
+        path = resource_path(rel)
+        if path.is_file():
+            icon = QIcon(str(path))
+            if not icon.isNull():
+                return icon
+    if app is not None:
+        return app.style().standardIcon(QStyle.SP_ComputerIcon)
+    return QIcon()
 DATA_DIR = Path(os.getenv("LOCALAPPDATA") or APP_DIR) / "MangaTransCTD"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 CONFIG_FILE = DATA_DIR / "config.json"
@@ -959,7 +983,7 @@ class ControlWindow(QWidget):
         self.quick.setMinimumHeight(480)
         self.quick.setResizeMode(QQuickWidget.SizeRootObjectToView)
         self.quick.rootContext().setContextProperty("bridge", self.bridge)
-        self.quick.setSource(QUrl.fromLocalFile(str(Path(getattr(sys, "_MEIPASS", APP_DIR)) / "Workspace.qml")))
+        self.quick.setSource(QUrl.fromLocalFile(str(resource_path("Workspace.qml"))))
         if self.quick.status() == QQuickWidget.Error:
             self.quick.hide()
             for widget in (self.language_group, self.modes_group, self.ctrl_group): widget.show()
@@ -1294,6 +1318,9 @@ class MangaTranslatorApp:
     def __init__(self):
         self.app = QApplication(sys.argv)
         self.app.setQuitOnLastWindowClosed(False)
+        self.app_icon = load_app_icon(self.app)
+        if not self.app_icon.isNull():
+            self.app.setWindowIcon(self.app_icon)
         self.config = load_config()
         self.config["language"] = set_language(self.config.get("language", "en"))
         self.usage = Usage()
@@ -1330,6 +1357,8 @@ class MangaTranslatorApp:
 
         # Khởi tạo UI & Tray
         self.window = ControlWindow(self)
+        if not self.app_icon.isNull():
+            self.window.setWindowIcon(self.app_icon)
         self._setup_tray()
         self.window.show()
 
@@ -1373,7 +1402,7 @@ class MangaTranslatorApp:
         self.watch_thread.start()
 
     def _setup_tray(self):
-        icon = self.app.style().standardIcon(QStyle.SP_ComputerIcon)
+        icon = self.app_icon if not self.app_icon.isNull() else self.app.style().standardIcon(QStyle.SP_ComputerIcon)
         self.tray = QSystemTrayIcon(icon, self.app)
         menu = QMenu()
 
