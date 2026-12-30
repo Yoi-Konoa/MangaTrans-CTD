@@ -1,9 +1,18 @@
 # Python & virtual environment
-.venv/
-venv/
 __pycache__/
 *.py[cod]
+*$py.class
 *.pyo
+.venv/
+venv/
+env/
+
+# Secrets, local config & logs
+.env
+.env.*
+config.json
+*.log
+debug_*.jpg
 
 # PyInstaller & build/release artifacts
 build/
@@ -11,14 +20,12 @@ dist/
 *.spec
 *.zip
 
-# Large model weights (download from Releases)
+# Large model weights (download separately)
 *.onnx
 
-# Local config, logs & debug outputs
-config.json
-*.log
-debug_*.jpg
-
-# OS metadata
+# OS & editor metadata
 .DS_Store
 Thumbs.db
+desktop.ini
+.vscode/
+.idea/

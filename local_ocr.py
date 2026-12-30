@@ -1,6 +1,7 @@
 import shutil, subprocess, os, tempfile, urllib.request
 from pathlib import Path
 import cv2
+from i18n import tr
 LANG = dict(vi='vie', en='eng', ja='jpn', **{'zh-Hans':'chi_sim','zh-Hant':'chi_tra'}, ko='kor', fr='fra', es='spa', ru='rus', de='deu', it='ita', pt='por', th='tha', id='ind', ms='msa', ar='ara', hi='hin', tr='tur', uk='ukr', pl='pol', nl='nld', sv='swe', fil='fil', he='heb')
 DATA = Path(os.getenv('LOCALAPPDATA') or Path.home()) / 'MangaTransCTD' / 'tessdata'
 def executable():
@@ -20,19 +21,19 @@ def install_pack(source):
                 chunk=r.read(65536)
                 if not chunk: break
                 total+=len(chunk)
-                if total>50_000_000: raise RuntimeError('Gói vượt giới hạn kích thước')
+                if total>50_000_000: raise RuntimeError(tr('ocr.err.size_limit'))
                 f.write(chunk)
-        if total<10000: raise RuntimeError('Gói không hợp lệ')
+        if total<10000: raise RuntimeError(tr('ocr.err.invalid_pack'))
         os.replace(tmp, DATA/name)
     finally:
         if os.path.exists(tmp): os.unlink(tmp)
 def scan(image, source):
     exe=executable()
-    if not exe: raise RuntimeError('Chưa cài Tesseract OCR.')
-    if not pack_ready(source): raise RuntimeError('Chưa tải gói OCR cho ngôn ngữ nguồn.')
+    if not exe: raise RuntimeError(tr('ocr.err.no_tesseract'))
+    if not pack_ready(source): raise RuntimeError(tr('ocr.err.no_pack'))
     with tempfile.TemporaryDirectory() as d:
         path=str(Path(d)/'scan.png')
-        if not cv2.imwrite(path,image): raise RuntimeError('Không thể lưu ảnh tạm OCR.')
+        if not cv2.imwrite(path,image): raise RuntimeError(tr('ocr.err.save_temp'))
         p=subprocess.run([exe,path,'stdout','--tessdata-dir',str(DATA),'-l',LANG[source],'--psm','11'],capture_output=True,timeout=60,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-        if p.returncode: raise RuntimeError('OCR thất bại: '+LANG[source])
+        if p.returncode: raise RuntimeError(tr('ocr.err.failed', lang=LANG[source]))
         return p.stdout.decode('utf-8','replace').strip()

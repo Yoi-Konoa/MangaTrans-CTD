@@ -1,4 +1,5 @@
 import threading
+from i18n import tr
 class Usage:
     def __init__(self):
         self.lock=threading.Lock(); self.calls=0; self.tokens=0; self.reported=0; self.ocr=0; self.seconds=0; self.done=0
@@ -14,4 +15,4 @@ class Usage:
     def summary(self):
         with self.lock:
             avg=f'{self.seconds/self.done:.2f}s' if self.done else '—'
-            return f'Phiên hiện tại: {self.calls} lượt gọi API | Token báo cáo: {self.tokens if self.reported else "—"} ({self.reported} phản hồi) | OCR Local: {self.ocr} | Dịch TB: {avg}'
+            return tr('usage.summary', calls=self.calls, tokens=(self.tokens if self.reported else '—'), reported=self.reported, ocr=self.ocr, avg=avg)

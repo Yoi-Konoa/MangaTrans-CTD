@@ -1,111 +1,142 @@
-# MangaTrans CTD
+<p align="center">
+  <img src="assets/banner.png" alt="MangaTrans CTD Banner" width="760">
+</p>
 
-> **English Summary:** Windows overlay manga/comic translator using offline **Comic Text Detector** (`comic-text-detector.onnx` via OpenCV DNN CPU), **PySide6 + QML** UI, **Gemini / Groq API** (with latency check, error notices, and fallback), optional local OCR via **Tesseract**, and middle-click reading mode (`WH_MOUSE_LL`).
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.12%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.12+">
+  <img src="https://img.shields.io/badge/ONNX-OpenCV%20DNN%20CPU-5C3EE8?style=flat-square&logo=onnx&logoColor=white" alt="ONNX OpenCV DNN CPU">
+  <img src="https://img.shields.io/badge/UI-PySide6%20%2B%20QML-41CD52?style=flat-square&logo=qt&logoColor=white" alt="PySide6 + QML">
+  <img src="https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows&logoColor=white" alt="Windows x64">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square" alt="License: MIT"></a>
+</p>
 
-Công cụ dịch manga/comic trực tiếp trên màn hình (Overlay) dành cho Windows.
-Ứng dụng kết hợp mô hình nhận diện bóng thoại **Comic Text Detector (ONNX)** chạy offline bằng **OpenCV DNN CPU**, giao diện **PySide6 + QML**, và dịch qua **Gemini / Groq API** (hoặc **OCR Local** bằng Tesseract).
+<h1 align="center">
+  <img src="assets/logo.png" alt="MangaTrans CTD Logo" width="44" align="absmiddle">
+  MangaTrans CTD (v1.0.1)
+</h1>
 
----
-
-## Tính năng chính
-
-- **Nhận diện bóng thoại offline (CPU):** Dùng `comic-text-detector.onnx` qua OpenCV DNN CPU, hỗ trợ đọc model từ đường dẫn Unicode/tiếng Việt mà không cần GPU rời.
-- **Lọc Furigana & gộp bóng thoại dọc:** Tối ưu cho chữ dọc tiếng Nhật, giữ nguyên bóng thoại dọc hẹp và gộp cụm thoại theo thứ tự đọc (`auto`, `rtl`, `ltr`).
-- **Hỗ trợ song song Gemini & Groq API:** Tự động đo độ trễ, hiển thị cảnh báo lỗi rõ ràng và chuyển sang API dự phòng khi một bên bị nghẽn/lỗi.
-- **Chế độ đọc 1 tay (chuột giữa):** Dùng Windows hook (`WH_MOUSE_LL`) tạm thay thế nút chuột giữa trong cửa sổ truyện (chừa vùng thanh tab phía trên); có nút bật/tắt ngay trên giao diện **Không gian dịch**.
-- **Khóa thông minh theo tên trang đọc truyện (Whitelist tự động):** Tự tách tên site từ tiêu đề trình duyệt khi chọn vùng (`Alt + Q`) để giữ hoạt động khi sang chap/trang mới, tự ẩn overlay & trả lại chuột giữa khi chuyển sang tab/cửa sổ khác, đồng thời tự xóa overlay ngay khi đổi tiêu đề trang (hỗ trợ fallback HWND + tùy chỉnh `blocked_tabs` trong `config.json`).
-- **4 chế độ hoạt động:**
-  - *Đọc truyện thông minh* (Overlay trực tiếp lên khung thoại)
-  - *Quét chữ* (OCR Local bằng Tesseract, không tốn quota API)
-  - *Quét nhanh* (dịch vùng chọn, xuất vào tab Kết quả)
-  - *Quét toàn màn hình* (màn hình chính)
-- **Giao diện hiện đại & đa ngôn ngữ:** 24 ngôn ngữ nguồn/đích, 7 phong cách dịch, 14 chủ đề màu (PySide6 + QML, kèm hiệu ứng tuyết Christmas tùy chọn).
-- **Nhật ký & thống kê phiên:** Tab **Nhật ký** hiển thị trực tiếp kèm giờ; toàn bộ log được ghi UTF-8 vào `%LOCALAPPDATA%\MangaTransCTD\runtime.log` (an toàn cả khi chạy `--noconsole`, tự ẩn API key thành `[REDACTED]`).
+<p align="center">
+  Real-time on-screen overlay manga/comic translator for Windows.<br>
+  Offline <strong>Comic Text Detector</strong> (ONNX CPU) · <strong>PySide6 + QML</strong> (4-language UI) · <strong>Gemini / Groq API</strong> · Optional local OCR (<strong>Tesseract</strong>)
+</p>
 
 ---
 
-## Lưu trữ cấu hình & bảo mật API Key
+## Demo
 
-- **API Key (Gemini / Groq):** Được lưu an toàn trong **Windows Credential Manager** thông qua thư viện `keyring` (`WinVaultKeyring`), **không** lưu dạng plaintext trong `config.json`.
-- **Cấu hình chung (ngôn ngữ, theme, cỡ chữ, chế độ chuột giữa...):** `%LOCALAPPDATA%\MangaTransCTD\config.json`
-- **File log:** `%LOCALAPPDATA%\MangaTransCTD\runtime.log`
-- **Gói OCR Local (nếu dùng Tesseract):** `%LOCALAPPDATA%\MangaTransCTD\tessdata`
+<p align="center">
+  <video src="assets/demo.mp4" controls muted loop width="720"></video>
+</p>
 
-> Ảnh vùng thoại chỉ được gửi đến nhà cung cấp API khi dùng các chế độ dịch đám mây. Chế độ *Quét chữ (OCR Local)* xử lý hoàn toàn trên máy.
-
----
-
-## Cài đặt nhanh (Windows x64)
-
-1. Vào mục **[Releases](../../releases)** tải file **`MangaTransCTD-Windows-x64.zip`**.
-2. Giải nén toàn bộ thư mục `MangaTransCTD` (đảm bảo giữ nguyên `comic-text-detector.onnx` và thư mục `_internal`).
-3. Mở **`MangaTransCTD.exe`**.
-4. Vào tab **API & dịch**, dán **Gemini API Key** và/hoặc **Groq API Key** → bấm **Lưu cấu hình** → **Test kết nối**.
-5. Quay lại **Không gian dịch**, bấm **Bắt đầu** (hoặc `Alt + Q`) để chọn vùng đọc truyện, sau đó bấm `Alt + W` hoặc **chuột giữa** để dịch.
-
-Nếu Windows báo thiếu thư viện Visual C++ hoặc ứng dụng không khởi động, hãy cài **[Microsoft Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe)**.
-
-**Tesseract OCR là tùy chọn:** chỉ cần cài khi muốn sử dụng chế độ *Quét chữ* hoàn toàn trên máy. Tesseract không bắt buộc để dùng nhận diện bóng thoại offline và dịch qua Gemini/Groq. Tesseract **không được đóng gói sẵn** trong file ứng dụng; bạn cần cài riêng:
-
-1. Mở ứng dụng, vào **Không gian dịch** và chọn chế độ **Quét chữ (OCR Local)**.
-2. Bấm **Cài Tesseract OCR** để mở [trang tải Tesseract cho Windows](https://github.com/UB-Mannheim/tesseract/wiki), rồi tải và cài đặt Tesseract.
-3. Chọn ngôn ngữ nguồn trong ứng dụng và bấm **Tải gói OCR ngôn ngữ nguồn** (hoặc **Tải bộ Nhật · Việt · Anh**).
-
-Sau khi cài Tesseract và tải gói ngôn ngữ tương ứng, bạn có thể dùng OCR Local. Chế độ này xử lý ảnh trên máy và không dùng quota API.
-
-**Checksum bản phát hành `v1.0.0`:**
-
-```text
-SHA256  MangaTransCTD-Windows-x64.zip
-f87493f7b8916c4cac4758dbc8146f38ab9ab287a31fcaa295011d54123e2020
-```
+<p align="center">
+  <a href="assets/demo.mp4">▶ Watch 13s Demo Video (<code>assets/demo.mp4</code>)</a>
+</p>
 
 ---
 
-## Phím tắt
+## Key Features
 
-| Phím tắt | Chức năng |
+- **Offline speech-bubble detection (CPU):** Runs `comic-text-detector.onnx` through OpenCV DNN CPU, supporting Unicode/non-ASCII paths without a dedicated GPU.
+- **Furigana filtering & vertical bubble grouping:** Tuned for vertical Japanese text, keeping narrow vertical bubbles intact and clustering dialogue by reading order (`auto`, `rtl`, `ltr`).
+- **Parallel Gemini & Groq API support:** Measures latency, surfaces clear error notices, and falls back automatically when one provider is throttled or fails.
+- **One-handed reading mode (middle click):** Uses a Windows hook (`WH_MOUSE_LL`) to temporarily intercept middle clicks inside the reader window (leaving the tab strip clear), with a toggle in the **Workspace** view.
+- **Smart site/window locking (auto whitelist):** Extracts the site name from the browser title on region selection (`Alt + Q`) to stay active across chapters/pages, hides the overlay and restores middle click when switching tabs/windows, and clears stale boxes on title changes (with HWND fallback and customizable `blocked_tabs` in `config.json`).
+- **Four operating modes:**
+  - *Smart Reader* (live overlay on dialogue boxes)
+  - *Text Scan* (local Tesseract OCR, zero API quota)
+  - *Quick Scan* (translate selection into the Results tab)
+  - *Full Screen* (primary display capture)
+- **Hot-switchable 4-language UI (`v1.0.1`):** Switch the interface between **English** (default), **Tiếng Việt**, **日本語**, and **한국어** without restarting — stored under `"language"` in `config.json` and kept separate from OCR/translation languages. Includes 24 source/target languages, 7 translation styles, and 14 color themes (with an optional Christmas snow effect).
+- **Live logs & session stats:** Timestamped **Logs** tab plus UTF-8 file logging at `%LOCALAPPDATA%\MangaTransCTD\runtime.log` (safe under `--noconsole`, redacting API keys as `[REDACTED]`).
+
+---
+
+## Config Storage & API Key Security
+
+- **API keys (Gemini / Groq):** Stored in **Windows Credential Manager** via `keyring` (`WinVaultKeyring`), **not** as plaintext in `config.json`.
+- **General settings (UI `"language"`, translation languages, theme, font size, middle-click mode, etc.):** `%LOCALAPPDATA%\MangaTransCTD\config.json`
+- **Log file:** `%LOCALAPPDATA%\MangaTransCTD\runtime.log`
+- **Local OCR packs (if using Tesseract):** `%LOCALAPPDATA%\MangaTransCTD\tessdata`
+
+> Dialogue crops are only sent to API providers during cloud translation modes. *Text Scan (Local OCR)* stays completely on-device.
+
+---
+
+## Quick Start (Run from Source)
+
+> **Note:** Pre-built `.exe` packages for `v1.0.1` will be uploaded to the **Releases** section later. For now, please run directly from source using the steps below.
+
+**Requirements:** Windows x64, Python 3.12+ x64, and [Microsoft Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+
+1. **Clone the repository:**
+
+   ```bash
+   git clone <your-repo-url>
+   cd <repo-folder>
+   ```
+
+2. **Download the ONNX model (excluded from git due to size ~90 MB):**
+   - Download **`comic-text-detector.onnx`** from [mayocream/comic-text-detector-onnx on Hugging Face](https://huggingface.co/mayocream/comic-text-detector-onnx/resolve/main/comic-text-detector.onnx).
+   - Place `comic-text-detector.onnx` in the **same directory** as `manga_trans_gui_back.py`.
+
+3. **Install dependencies and run:**
+
+   ```bash
+   pip install -r requirements.txt
+   python manga_trans_gui_back.py
+   ```
+
+   Or simply double-click **`run_cpu.bat`** (automatically creates `.venv`, installs `requirements.txt`, and launches the app).
+
+4. **Configure API keys & start reading:**
+   - Open **API & Translation**, paste your **Gemini API Key** and/or **Groq API Key**, then click **Save settings** and **Test connection**.
+   - Return to **Workspace**, click **Start** (or press `Alt + Q`) to select the reading area, then press `Alt + W` or **middle-click** to translate.
+
+5. *(Optional)* **Build a standalone `.exe` (`--noconsole`) and `.zip`:**
+   - Double-click **`build_cpu.bat`**. Outputs are written to `dist\MangaTransCTD\` and `MangaTransCTD-Windows-x64.zip`.
+
+---
+
+## Optional: Local OCR (Tesseract)
+
+**Tesseract OCR is optional:** only install it if you want on-device *Text Scan*. It is not required for offline bubble detection or Gemini/Groq translation, and it is **not bundled** with the app:
+
+1. Open the app, go to **Workspace**, and select **Text Scan (Local OCR)**.
+2. Click **Install Tesseract OCR** to open the [Windows Tesseract download page](https://github.com/UB-Mannheim/tesseract/wiki), then install it.
+3. Choose your source language in the app and click **Download OCR pack for source language** (or **Download JA · VI · EN bundle**).
+
+---
+
+## Shortcuts
+
+| Shortcut | Action |
 | :--- | :--- |
-| `Alt + Q` | Chọn vùng màn hình cần dịch |
-| `Alt + W` / Chuột giữa | Quét và dịch ngay |
-| `Alt + S` | Tạm dừng / Tiếp tục (khôi phục chuột giữa mặc định) |
-| `Alt + H` | Ẩn / Hiện chữ tiếng Việt đè lên |
-| `Alt + Esc` | Thoát hoàn toàn ứng dụng |
+| `Alt + Q` | Select screen region to translate |
+| `Alt + W` / Middle Click | Capture and translate immediately |
+| `Alt + S` | Pause / Resume (restores default middle click) |
+| `Alt + H` | Show / Hide overlay text |
+| `Alt + Esc` | Quit the application completely |
 
 ---
 
-## Chạy & đóng gói từ mã nguồn
+## Display Scaling Notes (125%–150% Laptops)
 
-**Yêu cầu:** Windows x64, Python 3.12+ x64, và Microsoft VC++ Redistributable x64.
-
-1. **Tải model ONNX (không đính kèm trong git vì dung lượng lớn):**
-   - Tải file **`comic-text-detector.onnx`** (~90 MB) từ mục **[Releases](../../releases)** (hoặc nguồn gốc `mayocream/comic-text-detector-onnx` trên HuggingFace).
-   - Đặt file `comic-text-detector.onnx` nằm **cùng thư mục** với `manga_trans_gui_back.py`.
-2. **Chạy trực tiếp từ mã nguồn:**
-   - Nhấp đúp **`run_cpu.bat`** (tự tạo `.venv`, cài `requirements.txt` và chạy app).
-3. **Đóng gói bản `.exe` (`--noconsole`) và `.zip`:**
-   - Nhấp đúp **`build_cpu.bat`**. Kết quả xuất ra tại `dist\MangaTransCTD\` và `MangaTransCTD-Windows-x64.zip`.
-
-*(Nếu dùng chế độ **Quét chữ** OCR Local, cài Tesseract theo hướng dẫn ở trên và tải gói ngôn ngữ ngay trong giao diện.)*
+- If Windows scaling at **125%–150%** cramps the UI or clips labels:
+  - **Avoid** enabling *Override High DPI Scaling* in Windows Properties, as it can throw off `mss` capture coordinates and overlay alignment.
+  - Workaround: widen the control window, or temporarily set **Windows Display Scale to 100%** while reading.
 
 ---
 
-## Giấy phép
+## License
 
-Mã nguồn được phát hành theo [MIT License](LICENSE).
+Released under the [MIT License](LICENSE). Third-party libraries (PySide6, OpenCV, etc.) and the ONNX model remain subject to their respective licenses.
 
 ---
 
-## Lưu ý về Display Scaling (Laptop 125% – 150%)
+## Support the Project
 
-- Nếu màn hình laptop để tỉ lệ **125% – 150%** khiến giao diện bị hẹp hoặc cắt chữ:
-  - **Không nên** bật *Override High DPI Scaling* trong Windows Properties vì có thể làm lệch tọa độ chụp (`mss`) và overlay.
-  - Cách khắc phục: kéo rộng cửa sổ bảng điều khiển, hoặc tạm đặt **Display Scale của Windows về 100%** khi sử dụng.
----
-## 🍜 Tiếp sức cho tác giả
-
-Tool miễn phí, mã nguồn mở. Nếu bạn thấy nó chạy mượt và muốn tiếp thêm kinh phí duy trì (hoặc mua gói mì/ly trà sữa cho tác giả thức đêm fix bug):
+This tool is free and open source. If it saves you time and you want to chip in toward maintenance:
 
 - **Bank:** SACOMBANK — `0705113338` — `LUU PHUC THINH`
 
-Không donate cũng không sao cả, bấm cho repo một ⭐ **Star** hoặc báo lỗi ở mục **Issues** là quá quý rồi!
+No donation is expected — a ⭐ **Star** on the repo or a bug report in **Issues** already goes a long way.

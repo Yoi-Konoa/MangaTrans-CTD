@@ -11,6 +11,7 @@ import threading
 import time
 import urllib.request
 from api_diagnostics import APIProblem, classify
+from i18n import tr, set_language, get_language, get_ui_font, UI_LANGUAGES
 from local_ocr import scan as local_scan, install_pack, pack_ready, LANG as OCR_LANG, executable
 from usage_stats import Usage
 
@@ -73,6 +74,7 @@ THEMES.update({
     "lavender": ("Lavender", "#302543", "#45365b", "#f7efff", "#c9b7df", "#665080", "#d8bafa"),
 })
 DEFAULT_CONFIG = {
+    "language": "en",
     "source_language": "auto",
     "target_language": "vi",
     "reading_order": "auto",
@@ -272,7 +274,7 @@ class MiddleClickHook:
         self._hook = user32.SetWindowsHookExW(WH_MOUSE_LL, self._proc, None, 0)
         if not self._hook:
             self.active = False
-            self._log("[Chuột giữa] Không cài được hook WH_MOUSE_LL; chuyển sang chế độ đọc phím.")
+            self._log(tr("log.hook_failed"))
             self._ready.set()
             return
         self.active = True
@@ -376,6 +378,7 @@ class Signals(QObject):
     quit_app = pyqtSignal()
     log_message = pyqtSignal(str)
     status_changed = pyqtSignal(str)
+    status_key_changed = pyqtSignal(str, dict)
     result_ready = pyqtSignal(str)
     api_notice = pyqtSignal(str, bool)
 
@@ -540,7 +543,7 @@ class ComicTextDetectorONNX:
         self.diagnostics = []
         model_path = Path(model_path)
         if not model_path.exists():
-            raise FileNotFoundError(f"Thiếu model: {model_path}. Hãy giải nén đầy đủ bộ cài.")
+            raise FileNotFoundError(tr("log.model_missing", path=model_path))
         # Import inside the worker: DLL errors must not kill the GUI.
         try:
             import onnxruntime as ort
@@ -669,13 +672,33 @@ class WinterBanner(QWidget):
 
 class WorkspaceBridge(QObject):
     changed = pyqtSignal()
-    packDone = pyqtSignal(str)
+    packDone = pyqtSignal(str, str)
     def __init__(self, window):
         super().__init__(window)
         self.w = window
-        self.message = ""
+        self.message_key = ""
+        self.message_err = ""
         self.downloading = False
         self.packDone.connect(self._done)
+    @Property(str, notify=changed)
+    def uiLang(self): return get_language()
+    @Property(str, notify=changed)
+    def uiFont(self): return get_ui_font()
+    @Property('QVariantList', constant=True)
+    def uiLanguages(self): return [label for _, label in UI_LANGUAGES]
+    @Property(int, notify=changed)
+    def uiLangIndex(self):
+        cur = get_language()
+        for i, (code, _) in enumerate(UI_LANGUAGES):
+            if code == cur:
+                return i
+        return 0
+    @Slot(int)
+    def setUiLang(self, i):
+        if 0 <= i < len(UI_LANGUAGES):
+            self.w.set_ui_language(UI_LANGUAGES[i][0])
+    @Slot(str, str, result=str)
+    def trKey(self, lang, key): return tr(key, lang=lang)
     @Property('QVariantList', constant=True)
     def languages(self): return [x[1] for x in LANGUAGES]
     @Property(int, notify=changed)
@@ -690,10 +713,15 @@ class WorkspaceBridge(QObject):
     def usage(self): return self.w.controller.usage.summary()
     @Property(str, notify=changed)
     def packStatus(self):
-        if self.downloading: return 'Đang tải gói OCR…'
+        if self.downloading: return tr("ocr.downloading")
         lang = self.w.source_combo.currentData()
-        if lang == 'auto': return 'Chọn ngôn ngữ nguồn cụ thể để quét chữ.'
-        return (self.message + ' • ' if self.message else '') + ('Đã có gói OCR' if pack_ready(lang) else 'Chưa có gói OCR') + (' • Tesseract sẵn sàng' if executable() else ' • Cần cài Tesseract')
+        if lang == 'auto': return tr("ocr.select_source")
+        prefix = ""
+        if self.message_key:
+            prefix = (tr(self.message_key, err=self.message_err) if self.message_err else tr(self.message_key)) + " • "
+        pack_part = tr("ocr.pack_ready") if pack_ready(lang) else tr("ocr.pack_missing")
+        tess_part = tr("ocr.tess_ready") if executable() else tr("ocr.tess_missing")
+        return f"{prefix}{pack_part} • {tess_part}"
     @Property(bool, notify=changed)
     def canDownload(self): return not self.downloading and self.w.source_combo.currentData() in OCR_LANG
     @Property(bool, notify=changed)
@@ -702,7 +730,7 @@ class WorkspaceBridge(QObject):
     def toggleMiddleClick(self):
         self.w.mid_click_cb.setChecked(not self.w.mid_click_cb.isChecked())
     @Slot(int)
-    def setSource(self, i): self.message = ''; self.w.source_combo.setCurrentIndex(i); self.changed.emit()
+    def setSource(self, i): self.message_key = ''; self.message_err = ''; self.w.source_combo.setCurrentIndex(i); self.changed.emit()
     @Slot(int)
     def setTarget(self, i): self.w.target_combo.setCurrentIndex(i); self.changed.emit()
     @Slot(str)
@@ -725,23 +753,31 @@ class WorkspaceBridge(QObject):
         def work():
             try:
                 for lang in langs: install_pack(lang)
-                self.packDone.emit('Tải thành công')
-            except Exception as e: self.packDone.emit('Tải thất bại: ' + str(e))
+                self.packDone.emit('ocr.dl_ok', '')
+            except Exception as e: self.packDone.emit('ocr.dl_fail', str(e))
         threading.Thread(target=work, daemon=True).start()
-    @Slot(str)
-    def _done(self, msg): self.downloading = False; self.message = msg; self.changed.emit()
+    @Slot(str, str)
+    def _done(self, msg_key, err):
+        self.downloading = False
+        self.message_key = msg_key
+        self.message_err = err
+        self.changed.emit()
 
 
 class ControlWindow(QWidget):
     def __init__(self, controller):
         super().__init__()
         self.controller = controller
-        self.setWindowTitle("MangaTrans CTD - Điều khiển")
+        self._status_key = "status.ready"
+        self._status_kwargs = {}
+        self._status_raw = None
+        self.setWindowTitle(tr("app.title"))
         self.setMinimumWidth(450)
         self.resize(1050, 780)
         self._loading = True
         self._build_ui()
         self._load_values()
+        self.retranslate_ui()
         self._loading = False
         self._apply_theme()
         self.bridge.changed.emit()
@@ -750,12 +786,12 @@ class ControlWindow(QWidget):
         layout = QVBoxLayout(self)
         layout.setSpacing(12)
         layout.setContentsMargins(16, 16, 16, 16)
-        heading = QLabel("MangaTrans CTD")
-        heading.setObjectName("heading")
-        layout.addWidget(heading)
-        subtitle = QLabel("Bảng điều khiển dịch manga • Windows")
-        subtitle.setObjectName("subtitle")
-        layout.addWidget(subtitle)
+        self.heading_label = QLabel(tr("app.heading"))
+        self.heading_label.setObjectName("heading")
+        layout.addWidget(self.heading_label)
+        self.subtitle_label = QLabel(tr("app.subtitle"))
+        self.subtitle_label.setObjectName("subtitle")
+        layout.addWidget(self.subtitle_label)
         self.winter = WinterBanner(self)
         layout.addWidget(self.winter)
         tabs = QTabWidget()
@@ -771,52 +807,54 @@ class ControlWindow(QWidget):
             scroll.setWidget(content)
             tabs.addTab(scroll, title)
             return inner
-        controls = page("Không gian dịch")
-        history = page("Kết quả")
+        controls = page(tr("tab.workspace"))
+        history = page(tr("tab.results"))
         self.results = QTextEdit()
-        self.results.setPlaceholderText("Bản dịch hoặc chữ đã quét sẽ xuất hiện tại đây. Có thể chỉnh sửa và sao chép.")
+        self.results.setPlaceholderText(tr("results.placeholder"))
         history.addWidget(self.results)
-        copy = QPushButton("Sao chép toàn bộ")
-        copy.clicked.connect(lambda: QApplication.clipboard().setText(self.results.toPlainText()))
-        history.addWidget(copy)
-        translate_text = QPushButton("Dịch văn bản đang hiển thị")
-        translate_text.clicked.connect(lambda: self.controller.translate_text(self.results.toPlainText()))
-        history.addWidget(translate_text)
-        clear_result = QPushButton("Xóa kết quả")
-        clear_result.clicked.connect(self.results.clear)
-        history.addWidget(clear_result)
-        settings = page("API & dịch")
-        display = page("Giao diện")
-        logs = page("Nhật ký")
+        self.copy_btn = QPushButton(tr("results.copy"))
+        self.copy_btn.clicked.connect(lambda: QApplication.clipboard().setText(self.results.toPlainText()))
+        history.addWidget(self.copy_btn)
+        self.translate_text_btn = QPushButton(tr("results.translate_shown"))
+        self.translate_text_btn.clicked.connect(lambda: self.controller.translate_text(self.results.toPlainText()))
+        history.addWidget(self.translate_text_btn)
+        self.clear_result_btn = QPushButton(tr("results.clear"))
+        self.clear_result_btn.clicked.connect(self.results.clear)
+        history.addWidget(self.clear_result_btn)
+        settings = page(tr("tab.api"))
+        display = page(tr("tab.display"))
+        logs = page(tr("tab.logs"))
 
         # --- Nhóm API ---
-        api_group = QGroupBox("Cấu hình API (Nhập key của bạn)")
-        api_layout = QVBoxLayout(api_group)
-        notice = QLabel("Key lưu trong Windows Credential Manager khi bấm Lưu. Ảnh vùng thoại được gửi đến nhà cung cấp API.")
-        notice.setWordWrap(True)
-        api_layout.addWidget(notice)
+        self.api_group = QGroupBox(tr("api.group"))
+        api_layout = QVBoxLayout(self.api_group)
+        self.api_notice_info = QLabel(tr("api.privacy_note"))
+        self.api_notice_info.setWordWrap(True)
+        api_layout.addWidget(self.api_notice_info)
 
         # Gemini
-        api_layout.addWidget(QLabel("Gemini API Key:"))
+        self.gemini_label = QLabel(tr("api.gemini_label"))
+        api_layout.addWidget(self.gemini_label)
         g_row = QHBoxLayout()
         self.gemini_input = QLineEdit()
         self.gemini_input.setEchoMode(QLineEdit.Password)
-        self.gemini_input.setPlaceholderText("Dán Gemini API key vào đây...")
-        self.gemini_eye = QPushButton("Hiện")
-        self.gemini_eye.setFixedWidth(55)
+        self.gemini_input.setPlaceholderText(tr("api.gemini_placeholder"))
+        self.gemini_eye = QPushButton(tr("api.show"))
+        self.gemini_eye.setFixedWidth(70)
         self.gemini_eye.clicked.connect(lambda: self._toggle_echo(self.gemini_input, self.gemini_eye))
         g_row.addWidget(self.gemini_input)
         g_row.addWidget(self.gemini_eye)
         api_layout.addLayout(g_row)
 
         # Groq
-        api_layout.addWidget(QLabel("Groq API Key (tùy chọn dự phòng):"))
+        self.groq_label = QLabel(tr("api.groq_label"))
+        api_layout.addWidget(self.groq_label)
         q_row = QHBoxLayout()
         self.groq_input = QLineEdit()
         self.groq_input.setEchoMode(QLineEdit.Password)
-        self.groq_input.setPlaceholderText("Dán Groq API key vào đây...")
-        self.groq_eye = QPushButton("Hiện")
-        self.groq_eye.setFixedWidth(55)
+        self.groq_input.setPlaceholderText(tr("api.groq_placeholder"))
+        self.groq_eye = QPushButton(tr("api.show"))
+        self.groq_eye.setFixedWidth(70)
         self.groq_eye.clicked.connect(lambda: self._toggle_echo(self.groq_input, self.groq_eye))
         q_row.addWidget(self.groq_input)
         q_row.addWidget(self.groq_eye)
@@ -824,98 +862,97 @@ class ControlWindow(QWidget):
 
         # Ưu tiên + Lưu + Test
         p_row = QHBoxLayout()
-        p_row.addWidget(QLabel("Ưu tiên API:"))
+        self.provider_label = QLabel(tr("api.priority_label"))
+        p_row.addWidget(self.provider_label)
         self.provider_combo = QComboBox()
-        self.provider_combo.addItem("Tự động (đo nghẽn)", "auto")
-        self.provider_combo.addItem("Ưu tiên Gemini", "gemini")
-        self.provider_combo.addItem("Ưu tiên Groq", "groq")
-        self.provider_combo.addItem("Chỉ Gemini", "gemini_only")
-        self.provider_combo.addItem("Chỉ Groq", "groq_only")
+        for pcode in ("auto", "gemini", "groq", "gemini_only", "groq_only"):
+            self.provider_combo.addItem(tr(f"provider.{pcode}"), pcode)
         p_row.addWidget(self.provider_combo)
         api_layout.addLayout(p_row)
 
         btn_api_row = QHBoxLayout()
-        self.save_btn = QPushButton("Lưu cấu hình")
+        self.save_btn = QPushButton(tr("api.btn_save"))
         self.save_btn.clicked.connect(self._on_save)
-        self.test_btn = QPushButton("Test kết nối")
+        self.test_btn = QPushButton(tr("api.btn_test"))
         self.test_btn.clicked.connect(self._on_test)
         btn_api_row.addWidget(self.save_btn)
         btn_api_row.addWidget(self.test_btn)
         api_layout.addLayout(btn_api_row)
 
-        settings.addWidget(api_group)
-        style_group = QGroupBox("Phong cách bản dịch")
-        style_layout = QVBoxLayout(style_group)
+        settings.addWidget(self.api_group)
+        self.style_group = QGroupBox(tr("style.group"))
+        style_layout = QVBoxLayout(self.style_group)
         self.style_combo = QComboBox()
-        for label, value in [("Tự nhiên", "natural"), ("Sát nghĩa", "literal"), ("Ngắn gọn", "compact"), ("Nhanh", "fast"), ("Chuyên sâu", "deep"), ("Văn học", "literary"), ("Học ngoại ngữ", "study"), ("Tùy chỉnh", "custom")]:
-            self.style_combo.addItem(label, value)
+        for scode in ("natural", "literal", "compact", "fast", "deep", "literary", "study", "custom"):
+            self.style_combo.addItem(tr(f"style.{scode}"), scode)
         self.style_combo.currentIndexChanged.connect(self._on_preferences)
         style_layout.addWidget(self.style_combo)
         self.custom_prompt = QLineEdit()
-        self.custom_prompt.setPlaceholderText("Hướng dẫn dịch tùy chỉnh")
+        self.custom_prompt.setPlaceholderText(tr("style.custom_placeholder"))
         self.custom_prompt.setText(self.controller.config.get("custom_prompt", ""))
         self.custom_prompt.editingFinished.connect(self._on_preferences)
         style_layout.addWidget(self.custom_prompt)
-        settings.addWidget(style_group)
+        settings.addWidget(self.style_group)
         settings.addStretch()
 
         # --- Nhóm Điều khiển nhanh ---
-        ctrl_group = QGroupBox("Điều khiển đọc truyện")
-        ctrl_layout = QVBoxLayout(ctrl_group)
+        self.ctrl_group = QGroupBox(tr("ctrl.group"))
+        ctrl_layout = QVBoxLayout(self.ctrl_group)
 
         row1 = QHBoxLayout()
-        self.btn_select = QPushButton("Chọn vùng (Alt+Q)")
+        self.btn_select = QPushButton(tr("ctrl.btn_select"))
         self.btn_select.clicked.connect(lambda: self.controller.signals.start_selection.emit())
-        self.btn_translate = QPushButton("Dịch ngay (Alt+W)")
+        self.btn_translate = QPushButton(tr("ctrl.btn_translate"))
         self.btn_translate.clicked.connect(self.controller._spawn_manual_translate)
         row1.addWidget(self.btn_select)
         row1.addWidget(self.btn_translate)
         ctrl_layout.addLayout(row1)
 
         row2 = QHBoxLayout()
-        self.btn_pause = QPushButton("Tạm dừng (Alt+S)")
+        self.btn_pause = QPushButton(tr("ctrl.btn_pause"))
         self.btn_pause.clicked.connect(self.controller.toggle_pause)
-        self.btn_toggle_overlay = QPushButton("Ẩn/Hiện chữ (Alt+H)")
+        self.btn_toggle_overlay = QPushButton(tr("ctrl.btn_overlay"))
         self.btn_toggle_overlay.clicked.connect(lambda: self.controller.signals.toggle_visibility.emit())
         row2.addWidget(self.btn_pause)
         row2.addWidget(self.btn_toggle_overlay)
         ctrl_layout.addLayout(row2)
 
-        self.mid_click_cb = QCheckBox("Bật nhấn chuột giữa để dịch (Chế độ 1 tay)")
+        self.mid_click_cb = QCheckBox(tr("ctrl.mid_click_cb"))
         self.mid_click_cb.stateChanged.connect(self._on_quick_setting_change)
         ctrl_layout.addWidget(self.mid_click_cb)
 
-        language_group = QGroupBox("Ngôn ngữ & hướng đọc")
-        language_layout = QVBoxLayout(language_group)
+        self.language_group = QGroupBox(tr("ws.lang_group"))
+        language_layout = QVBoxLayout(self.language_group)
         self.source_combo = QComboBox()
-        self.source_combo.addItem("Tự nhận diện", "auto")
+        self.source_combo.addItem(tr("ws.auto_detect"), "auto")
         self.target_combo = QComboBox()
         for code, label, english in LANGUAGES:
             self.source_combo.addItem(label, code)
             self.target_combo.addItem(label, code)
         self.order_combo = QComboBox()
-        for label, code in [("Tự động", "auto"), ("Phải sang trái (manga)", "rtl"), ("Trái sang phải (comic)", "ltr")]:
-            self.order_combo.addItem(label, code)
-        for label, combo in [("Ngôn ngữ nguồn", self.source_combo), ("Dịch sang", self.target_combo), ("Thứ tự đọc", self.order_combo)]:
-            language_layout.addWidget(QLabel(label))
+        for ocode in ("auto", "rtl", "ltr"):
+            self.order_combo.addItem(tr(f"order.{ocode}"), ocode)
+        self.source_label = QLabel(tr("ws.source_lang"))
+        self.target_label = QLabel(tr("ws.target_lang"))
+        self.order_label = QLabel(tr("ws.reading_order"))
+        for lbl, combo in [(self.source_label, self.source_combo), (self.target_label, self.target_combo), (self.order_label, self.order_combo)]:
+            language_layout.addWidget(lbl)
             language_layout.addWidget(combo)
             combo.currentIndexChanged.connect(self._on_preferences)
-        controls.addWidget(language_group)
-        modes = QGroupBox("Chế độ hoạt động")
-        grid = QGridLayout(modes)
-        for i, (code, label, desc) in enumerate([
-            ("original", "Đọc truyện thông minh", "Cân bằng tốt nhất, đề nghị."),
-            ("text", "Quét chữ", "OCR Local · Không tốn quota"),
-            ("quick", "Quét nhanh", "Dịch vùng chọn"),
-            ("full", "Quét toàn màn hình", "Sử dụng nhiều quota API hơn.")]):
-            b = QPushButton(label + "\n" + desc)
+        controls.addWidget(self.language_group)
+        self.modes_group = QGroupBox(tr("ws.modes_title"))
+        grid = QGridLayout(self.modes_group)
+        self.mode_buttons = []
+        for i, code in enumerate(("original", "text", "quick", "full")):
+            b = QPushButton(tr(f"mode.{code}.name") + "\n" + tr(f"mode.{code}.desc"))
             b.setMinimumHeight(70)
             b.clicked.connect(lambda checked=False, c=code: self.controller.start_mode(c))
             grid.addWidget(b, i//2, i%2)
-        controls.addWidget(modes)
-        controls.addWidget(ctrl_group)
+            self.mode_buttons.append((code, b))
+        controls.addWidget(self.modes_group)
+        controls.addWidget(self.ctrl_group)
         self.btn_translate.setObjectName("primary")
-        for widget in (language_group, modes, ctrl_group):
+        for widget in (self.language_group, self.modes_group, self.ctrl_group):
             widget.hide()
         self.bridge = WorkspaceBridge(self)
         self.quick = QQuickWidget()
@@ -925,7 +962,7 @@ class ControlWindow(QWidget):
         self.quick.setSource(QUrl.fromLocalFile(str(Path(getattr(sys, "_MEIPASS", APP_DIR)) / "Workspace.qml")))
         if self.quick.status() == QQuickWidget.Error:
             self.quick.hide()
-            for widget in (language_group, modes, ctrl_group): widget.show()
+            for widget in (self.language_group, self.modes_group, self.ctrl_group): widget.show()
         else:
             controls.addWidget(self.quick, 1)
         self.results.textChanged.connect(self.bridge.changed.emit)
@@ -933,12 +970,29 @@ class ControlWindow(QWidget):
         self.pack_timer.timeout.connect(self.bridge.changed.emit)
         self.pack_timer.start(1500)
 
+        # --- Nhóm Ngôn ngữ giao diện (tách riêng khỏi OCR/dịch) ---
+        self.ui_lang_group = QGroupBox(tr("ui_lang.group"))
+        ui_lang_layout = QVBoxLayout(self.ui_lang_group)
+        ui_lang_row = QHBoxLayout()
+        self.ui_lang_label = QLabel(tr("ui_lang.label"))
+        self.ui_lang_combo = QComboBox()
+        for code, label in UI_LANGUAGES:
+            self.ui_lang_combo.addItem(label, code)
+        self.ui_lang_combo.currentIndexChanged.connect(self._on_ui_language_changed)
+        ui_lang_row.addWidget(self.ui_lang_label)
+        ui_lang_row.addWidget(self.ui_lang_combo, 1)
+        ui_lang_layout.addLayout(ui_lang_row)
+        self.ui_lang_hint = QLabel(tr("ui_lang.hint"))
+        self.ui_lang_hint.setWordWrap(True)
+        ui_lang_layout.addWidget(self.ui_lang_hint)
+        display.addWidget(self.ui_lang_group)
+
         # --- Nhóm Hiển thị ---
-        disp_group = QGroupBox("Hiển thị Overlay")
-        disp_layout = QVBoxLayout(disp_group)
+        self.disp_group = QGroupBox(tr("disp.group"))
+        disp_layout = QVBoxLayout(self.disp_group)
 
         f_row = QHBoxLayout()
-        self.font_label = QLabel("Cỡ chữ tối đa: 15")
+        self.font_label = QLabel(tr("disp.max_font", value=15))
         self.font_slider = QSlider(Qt.Horizontal)
         self.font_slider.setRange(10, 26)
         self.font_slider.valueChanged.connect(self._on_quick_setting_change)
@@ -947,7 +1001,7 @@ class ControlWindow(QWidget):
         disp_layout.addLayout(f_row)
 
         o_row = QHBoxLayout()
-        self.opacity_label = QLabel("Độ đục nền: 255")
+        self.opacity_label = QLabel(tr("disp.opacity", value=255))
         self.opacity_slider = QSlider(Qt.Horizontal)
         self.opacity_slider.setRange(120, 255)
         self.opacity_slider.valueChanged.connect(self._on_quick_setting_change)
@@ -955,20 +1009,21 @@ class ControlWindow(QWidget):
         o_row.addWidget(self.opacity_slider)
         disp_layout.addLayout(o_row)
 
-        display.addWidget(disp_group)
+        display.addWidget(self.disp_group)
         self.theme_combo = QComboBox()
         for code, palette in THEMES.items():
             self.theme_combo.addItem(palette[0], code)
         self.theme_combo.currentIndexChanged.connect(self._on_preferences)
-        display.addWidget(QLabel("Chủ đề bảng điều khiển"))
+        self.theme_label = QLabel(tr("disp.theme_label"))
+        display.addWidget(self.theme_label)
         display.addWidget(self.theme_combo)
-        self.snow_cb = QCheckBox("Hiệu ứng tuyết chuyển động (Christmas)")
+        self.snow_cb = QCheckBox(tr("disp.snow_cb"))
         self.snow_cb.stateChanged.connect(self._on_preferences)
         display.addWidget(self.snow_cb)
         display.addStretch()
 
         # --- Trạng thái & Log ---
-        self.status_label = QLabel("Trạng thái: Sẵn sàng")
+        self.status_label = QLabel(tr("status.prefix", text=tr("status.ready")))
         self.status_label.setObjectName("status")
         self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
@@ -985,22 +1040,24 @@ class ControlWindow(QWidget):
 
         self.log_box = QTextEdit()
         self.log_box.setReadOnly(True)
+        self.log_box.setPlaceholderText(tr("logs.placeholder"))
         self.log_box.document().setMaximumBlockCount(1000)
         logs.addWidget(self.log_box, 1)
-        clear = QPushButton("Xóa nhật ký hiển thị")
-        clear.clicked.connect(self.log_box.clear)
-        logs.addWidget(clear)
+        self.clear_log_btn = QPushButton(tr("logs.clear"))
+        self.clear_log_btn.clicked.connect(self.log_box.clear)
+        logs.addWidget(self.clear_log_btn)
 
     def _apply_theme(self):
         theme = self.controller.config.get("theme", "dark")
         _, bg, panel, fg, muted, border, accent = THEMES.get(theme, THEMES["dark"])
+        ui_font = get_ui_font()
         self.winter.setVisible(theme == "christmas")
         if theme == "christmas" and self.controller.config.get("snow_enabled", True):
             self.winter.timer.start(45)
         else:
             self.winter.timer.stop()
         self.setStyleSheet(f"""
-            QWidget {{ background: {bg}; color: {fg}; font-family: 'Segoe UI'; font-size: 14px; }}
+            QWidget {{ background: {bg}; color: {fg}; font-family: '{ui_font}', 'Segoe UI', 'Yu Gothic UI', 'Malgun Gothic', sans-serif; font-size: 14px; }}
             QLabel#heading {{ font-size: 30px; font-weight: 700; }}
             QLabel#subtitle {{ color: {muted}; }}
             QLabel#status {{ background: {panel}; padding: 10px; border-radius: 8px; font-weight: 600; }}
@@ -1019,6 +1076,105 @@ class ControlWindow(QWidget):
             QSlider::handle:horizontal {{ background: {accent}; width: 16px; margin: -5px 0; border-radius: 8px; }}
         """)
 
+    def _on_ui_language_changed(self):
+        if self._loading:
+            return
+        code = self.ui_lang_combo.currentData()
+        if code:
+            self.set_ui_language(code)
+
+    def set_ui_language(self, code):
+        norm = set_language(code)
+        self.controller.config["language"] = norm
+        save_config(self.controller.config)
+        idx = self.ui_lang_combo.findData(norm)
+        if idx >= 0 and self.ui_lang_combo.currentIndex() != idx:
+            self.ui_lang_combo.blockSignals(True)
+            self.ui_lang_combo.setCurrentIndex(idx)
+            self.ui_lang_combo.blockSignals(False)
+        self.retranslate_ui()
+        self._apply_theme()
+        if hasattr(self.controller, "retranslate_tray"):
+            self.controller.retranslate_tray()
+        if hasattr(self, "bridge"):
+            self.bridge.changed.emit()
+        lang_label = dict(UI_LANGUAGES).get(norm, norm)
+        self.controller.log(tr("log.ui_lang_changed", lang=lang_label))
+
+    def _retranslate_combo_items(self, combo, keys):
+        combo.blockSignals(True)
+        for i, key in enumerate(keys):
+            if i < combo.count():
+                combo.setItemText(i, tr(key))
+        combo.blockSignals(False)
+
+    def retranslate_ui(self):
+        self.setWindowTitle(tr("app.title"))
+        self.heading_label.setText(tr("app.heading"))
+        self.subtitle_label.setText(tr("app.subtitle"))
+        for i, key in enumerate(("tab.workspace", "tab.results", "tab.api", "tab.display", "tab.logs")):
+            self.tabs.setTabText(i, tr(key))
+        self.results.setPlaceholderText(tr("results.placeholder"))
+        self.copy_btn.setText(tr("results.copy"))
+        self.translate_text_btn.setText(tr("results.translate_shown"))
+        self.clear_result_btn.setText(tr("results.clear"))
+        self.api_group.setTitle(tr("api.group"))
+        self.api_notice_info.setText(tr("api.privacy_note"))
+        self.gemini_label.setText(tr("api.gemini_label"))
+        self.gemini_input.setPlaceholderText(tr("api.gemini_placeholder"))
+        self.gemini_eye.setText(tr("api.show") if self.gemini_input.echoMode() == QLineEdit.Password else tr("api.hide"))
+        self.groq_label.setText(tr("api.groq_label"))
+        self.groq_input.setPlaceholderText(tr("api.groq_placeholder"))
+        self.groq_eye.setText(tr("api.show") if self.groq_input.echoMode() == QLineEdit.Password else tr("api.hide"))
+        self.provider_label.setText(tr("api.priority_label"))
+        self._retranslate_combo_items(self.provider_combo, [f"provider.{c}" for c in ("auto", "gemini", "groq", "gemini_only", "groq_only")])
+        self.save_btn.setText(tr("api.btn_save"))
+        self.save_btn.setToolTip(tr("tip.save"))
+        self.test_btn.setText(tr("api.btn_test"))
+        self.test_btn.setToolTip(tr("tip.test"))
+        self.style_group.setTitle(tr("style.group"))
+        self._retranslate_combo_items(self.style_combo, [f"style.{c}" for c in ("natural", "literal", "compact", "fast", "deep", "literary", "study", "custom")])
+        self.custom_prompt.setPlaceholderText(tr("style.custom_placeholder"))
+        self.ctrl_group.setTitle(tr("ctrl.group"))
+        self.btn_select.setText(tr("ctrl.btn_select"))
+        self.btn_select.setToolTip(tr("tip.select"))
+        self.btn_translate.setText(tr("ctrl.btn_translate"))
+        self.btn_translate.setToolTip(tr("tip.translate"))
+        self.btn_pause.setText(tr("ctrl.btn_pause"))
+        self.btn_pause.setToolTip(tr("tip.pause"))
+        self.btn_toggle_overlay.setText(tr("ctrl.btn_overlay"))
+        self.btn_toggle_overlay.setToolTip(tr("tip.overlay"))
+        self.mid_click_cb.setText(tr("ctrl.mid_click_cb"))
+        self.mid_click_cb.setToolTip(tr("tip.mid_click"))
+        self.language_group.setTitle(tr("ws.lang_group"))
+        self.source_label.setText(tr("ws.source_lang"))
+        self.target_label.setText(tr("ws.target_lang"))
+        self.order_label.setText(tr("ws.reading_order"))
+        self.source_combo.blockSignals(True)
+        self.source_combo.setItemText(0, tr("ws.auto_detect"))
+        self.source_combo.blockSignals(False)
+        self._retranslate_combo_items(self.order_combo, ["order.auto", "order.rtl", "order.ltr"])
+        self.modes_group.setTitle(tr("ws.modes_title"))
+        for code, btn in self.mode_buttons:
+            btn.setText(tr(f"mode.{code}.name") + "\n" + tr(f"mode.{code}.desc"))
+        self.ui_lang_group.setTitle(tr("ui_lang.group"))
+        self.ui_lang_label.setText(tr("ui_lang.label"))
+        self.ui_lang_hint.setText(tr("ui_lang.hint"))
+        self.ui_lang_combo.setToolTip(tr("tip.ui_lang"))
+        self.disp_group.setTitle(tr("disp.group"))
+        self.font_label.setText(tr("disp.max_font", value=self.font_slider.value()))
+        self.opacity_label.setText(tr("disp.opacity", value=self.opacity_slider.value()))
+        self.theme_label.setText(tr("disp.theme_label"))
+        self.snow_cb.setText(tr("disp.snow_cb"))
+        self.log_box.setPlaceholderText(tr("logs.placeholder"))
+        self.clear_log_btn.setText(tr("logs.clear"))
+        self.clear_log_btn.setToolTip(tr("tip.clear_log"))
+        self.usage_label.setText(self.controller.usage.summary())
+        if self._status_key:
+            self.status_label.setText(tr("status.prefix", text=tr(self._status_key, **self._status_kwargs)))
+        elif self._status_raw is not None:
+            self.status_label.setText(tr("status.prefix", text=self._status_raw))
+
     def _on_preferences(self):
         if self._loading:
             return
@@ -1036,13 +1192,15 @@ class ControlWindow(QWidget):
     def _toggle_echo(self, line_edit, btn):
         if line_edit.echoMode() == QLineEdit.Password:
             line_edit.setEchoMode(QLineEdit.Normal)
-            btn.setText("Ẩn")
+            btn.setText(tr("api.hide"))
         else:
             line_edit.setEchoMode(QLineEdit.Password)
-            btn.setText("Hiện")
+            btn.setText(tr("api.show"))
 
     def _load_values(self):
         cfg = self.controller.config
+        idx_lang = self.ui_lang_combo.findData(get_language())
+        self.ui_lang_combo.setCurrentIndex(max(0, idx_lang))
         for combo, key in [(self.source_combo, "source_language"), (self.target_combo, "target_language"), (self.order_combo, "reading_order")]:
             combo.setCurrentIndex(max(0, combo.findData(cfg.get(key))))
         self.snow_cb.setChecked(bool(cfg.get("snow_enabled", True)))
@@ -1056,8 +1214,8 @@ class ControlWindow(QWidget):
         self.mid_click_cb.setChecked(bool(cfg.get("enable_middle_click", True)))
         self.font_slider.setValue(int(cfg.get("max_font_size", 15)))
         self.opacity_slider.setValue(int(cfg.get("overlay_opacity", 255)))
-        self.font_label.setText(f"Cỡ chữ tối đa: {self.font_slider.value()}")
-        self.opacity_label.setText(f"Độ đục nền: {self.opacity_slider.value()}")
+        self.font_label.setText(tr("disp.max_font", value=self.font_slider.value()))
+        self.opacity_label.setText(tr("disp.opacity", value=self.opacity_slider.value()))
 
     def _on_quick_setting_change(self):
         if self._loading:
@@ -1067,17 +1225,13 @@ class ControlWindow(QWidget):
         self.controller.config["enable_middle_click"] = new_mid
         self.controller.config["max_font_size"] = self.font_slider.value()
         self.controller.config["overlay_opacity"] = self.opacity_slider.value()
-        self.font_label.setText(f"Cỡ chữ tối đa: {self.font_slider.value()}")
-        self.opacity_label.setText(f"Độ đục nền: {self.opacity_slider.value()}")
+        self.font_label.setText(tr("disp.max_font", value=self.font_slider.value()))
+        self.opacity_label.setText(tr("disp.opacity", value=self.opacity_slider.value()))
         save_config(self.controller.config)
         if hasattr(self, "bridge"):
             self.bridge.changed.emit()
         if new_mid != prev_mid:
-            self.controller.log(
-                ">>> Dịch bằng chuột giữa: BẬT (tạm thay thế nút chuột giữa trong cửa sổ truyện)"
-                if new_mid else
-                ">>> Dịch bằng chuột giữa: TẮT (khôi phục nút chuột giữa mặc định)"
-            )
+            self.controller.log(tr("log.mid_click_on") if new_mid else tr("log.mid_click_off"))
         if self.controller.overlay:
             self.controller.overlay.update()
 
@@ -1093,12 +1247,12 @@ class ControlWindow(QWidget):
                 elif keyring.get_password("MangaTransCTD", key):
                     keyring.delete_password("MangaTransCTD", key)
         except Exception:
-            self.controller.log("Không thể lưu key vào Credential Manager; kiểm tra Windows.")
+            self.controller.log(tr("log.keyring_save_err"))
             self.controller.refresh_clients()
             return
         saved = save_config(self.controller.config)
         self.controller.refresh_clients()
-        self.controller.log(">>> Đã lưu cấu hình!" if saved else "Không thể lưu cấu hình; key chỉ dùng trong phiên này.")
+        self.controller.log(tr("log.config_saved") if saved else tr("log.config_save_err"))
 
     def _on_test(self):
         self._on_save()
@@ -1115,10 +1269,21 @@ class ControlWindow(QWidget):
         self.api_notice_label.setStyleSheet("padding: 10px; border: 1px solid " + ("#e07b75" if failed else "#d5a34b") + "; border-radius: 6px;")
         self.api_notice_label.setVisible(bool(message))
         if failed:
-            self.set_status("Lỗi API")
+            self.set_status_key("status.api_error")
 
+    @Slot(str, dict)
+    def set_status_key(self, key, kwargs=None):
+        self._status_key = key
+        self._status_kwargs = dict(kwargs or {})
+        self._status_raw = None
+        self.status_label.setText(tr("status.prefix", text=tr(key, **self._status_kwargs)))
+
+    @Slot(str)
     def set_status(self, text):
-        self.status_label.setText(f"Trạng thái: {text}")
+        self._status_key = None
+        self._status_kwargs = {}
+        self._status_raw = str(text)
+        self.status_label.setText(tr("status.prefix", text=self._status_raw))
 
     def closeEvent(self, event):
         event.accept()
@@ -1130,6 +1295,7 @@ class MangaTranslatorApp:
         self.app = QApplication(sys.argv)
         self.app.setQuitOnLastWindowClosed(False)
         self.config = load_config()
+        self.config["language"] = set_language(self.config.get("language", "en"))
         self.usage = Usage()
         self.signals = Signals()
 
@@ -1176,6 +1342,7 @@ class MangaTranslatorApp:
         self.signals.quit_app.connect(self._on_quit)
         self.signals.log_message.connect(self.window.append_log, Qt.QueuedConnection)
         self.signals.status_changed.connect(self.window.set_status)
+        self.signals.status_key_changed.connect(self.window.set_status_key)
         self.signals.result_ready.connect(lambda text: self.window.results.insertPlainText(text + "\n"))
         self.signals.api_notice.connect(self.window.show_api_notice)
         self.mode = "original"
@@ -1195,7 +1362,7 @@ class MangaTranslatorApp:
             self._should_intercept_middle_click,
             lambda: threading.Thread(
                 target=self._trigger_translate,
-                args=("Chuột giữa",),
+                args=(tr("source.middle_click"),),
                 daemon=True,
             ).start(),
             logger=self.log,
@@ -1210,23 +1377,31 @@ class MangaTranslatorApp:
         self.tray = QSystemTrayIcon(icon, self.app)
         menu = QMenu()
 
-        act_show = QAction("Mở bảng điều khiển", menu)
-        act_show.triggered.connect(self.window.showNormal)
-        act_select = QAction("Chọn vùng dịch (Alt+Q)", menu)
-        act_select.triggered.connect(lambda: self.signals.start_selection.emit())
-        act_quit = QAction("Thoát hẳn", menu)
-        act_quit.triggered.connect(self._on_quit)
+        self.act_show = QAction(tr("tray.show"), menu)
+        self.act_show.triggered.connect(self.window.showNormal)
+        self.act_select = QAction(tr("tray.select_region"), menu)
+        self.act_select.triggered.connect(lambda: self.signals.start_selection.emit())
+        self.act_quit = QAction(tr("tray.quit"), menu)
+        self.act_quit.triggered.connect(self._on_quit)
 
-        menu.addAction(act_show)
-        menu.addAction(act_select)
+        menu.addAction(self.act_show)
+        menu.addAction(self.act_select)
         menu.addSeparator()
-        menu.addAction(act_quit)
+        menu.addAction(self.act_quit)
 
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(
             lambda reason: self.window.showNormal() if reason == QSystemTrayIcon.DoubleClick else None
         )
         self.tray.show()
+
+    def retranslate_tray(self):
+        if getattr(self, "act_show", None):
+            self.act_show.setText(tr("tray.show"))
+        if getattr(self, "act_select", None):
+            self.act_select.setText(tr("tray.select_region"))
+        if getattr(self, "act_quit", None):
+            self.act_quit.setText(tr("tray.quit"))
 
     def log(self, msg):
         msg = str(msg)
@@ -1268,17 +1443,17 @@ class MangaTranslatorApp:
 
     def _init_detector(self):
         try:
-            self.signals.status_changed.emit("Đang nạp model ONNX...")
-            self.log(">>> Đang nạp Comic Text Detector (ONNX)...")
+            self.signals.status_key_changed.emit("status.loading_onnx", {})
+            self.log(tr("log.loading_onnx"))
             self.detector = ComicTextDetectorONNX()
             for diagnostic in self.detector.diagnostics:
                 self.log(diagnostic)
-            self.log(f"Backend: {self.detector.backend}")
-            self.signals.status_changed.emit("Sẵn sàng")
-            self.log(">>> Nạp model xong! Bấm [Chọn vùng (Alt+Q)] để bắt đầu.")
+            self.log(tr("log.onnx_backend", backend=self.detector.backend))
+            self.signals.status_key_changed.emit("status.ready", {})
+            self.log(tr("log.onnx_ready"))
         except Exception as e:
-            self.signals.status_changed.emit("Lỗi nạp model")
-            self.log(f"[Lỗi nạp model]: {e}\n{traceback.format_exc()}")
+            self.signals.status_key_changed.emit("status.onnx_error", {})
+            self.log(tr("log.onnx_error", err=e, tb=traceback.format_exc()))
 
     def refresh_clients(self):
         g_key = self.config.get("gemini_api_key", "").strip()
@@ -1287,7 +1462,7 @@ class MangaTranslatorApp:
                 self.client = genai.Client(api_key=g_key)
             except Exception as e:
                 self.client = None
-                self.log(f"[Lỗi tạo client Gemini]: {e}")
+                self.log(tr("log.gemini_client_err", err=e))
         else:
             self.client = None
 
@@ -1301,19 +1476,19 @@ class MangaTranslatorApp:
                 self.usage.request()
                 test_response = self.client.models.generate_content(
                     model=GEMINI_MODELS[0],
-                    contents=["Trả lời đúng 1 chữ: OK"],
+                    contents=["Reply with exactly one word: OK"],
                 )
                 self.usage.response(getattr(getattr(test_response, "usage_metadata", None), "total_token_count", None))
                 elapsed = time.perf_counter() - t0
                 self._record_api_result("gemini", elapsed=elapsed, ok=True)
-                self.log(f"[Test Gemini] OK ({elapsed:.2f}s)")
+                self.log(tr("log.test_gemini_ok", elapsed=elapsed))
             except Exception as e:
                 self._record_api_result("gemini", ok=False)
                 problem = classify(e)
-                self.log(f"[Test Gemini] {problem}")
+                self.log(tr("log.test_gemini_err", problem=problem))
                 self.signals.api_notice.emit(f"Gemini: {problem}", True)
         else:
-            self.log("[Test Gemini] Chưa nhập API key.")
+            self.log(tr("log.test_gemini_nokey"))
 
         if q_key:
             try:
@@ -1339,29 +1514,29 @@ class MangaTranslatorApp:
                 self.usage.response((test_data.get("usage") or {}).get("total_tokens"))
                 elapsed = time.perf_counter() - t0
                 self._record_api_result("groq", elapsed=elapsed, ok=True)
-                self.log(f"[Test Groq] OK ({elapsed:.2f}s)")
+                self.log(tr("log.test_groq_ok", elapsed=elapsed))
             except Exception as e:
                 self._record_api_result("groq", ok=False)
                 problem = classify(e)
-                self.log(f"[Test Groq] {problem}")
+                self.log(tr("log.test_groq_err", problem=problem))
                 self.signals.api_notice.emit(f"Groq: {problem}", True)
         else:
-            self.log("[Test Groq] Chưa nhập API key (tùy chọn).")
+            self.log(tr("log.test_groq_nokey"))
 
     def start_mode(self, mode):
         if self.is_busy:
-            self.log("Đang xử lý, vui lòng đợi.")
+            self.log(tr("log.busy"))
             return
         if mode == "text":
             lang = self.config.get("source_language", "auto")
             if lang == "auto" or not executable() or not pack_ready(lang):
-                QMessageBox.information(self.window, "OCR Local", "Chọn ngôn ngữ nguồn, cài Tesseract và tải gói OCR tương ứng trước khi quét.")
+                QMessageBox.information(self.window, tr("dlg.ocr_title"), tr("dlg.ocr_body"))
                 return
         self.mode = mode
         if mode == "original":
             self._open_selector()
             return
-        if mode != "text" and QMessageBox.question(self.window, "Quyền riêng tư", "Ảnh vùng chọn hoặc màn hình chính sẽ được gửi tới API đã cấu hình. Tiếp tục?") != QMessageBox.Yes:
+        if mode != "text" and QMessageBox.question(self.window, tr("dlg.privacy_title"), tr("dlg.privacy_capture")) != QMessageBox.Yes:
             self.mode = "original"
             return
         if self.overlay:
@@ -1393,10 +1568,10 @@ class MangaTranslatorApp:
                 shot = np.array(sct.grab(rect))[:, :, :3]
             mode = self.mode
             self.is_busy = True
-            self.signals.status_changed.emit("Đang nhận diện / dịch")
+            self.signals.status_key_changed.emit("status.processing", {})
             threading.Thread(target=self._one_shot_worker, args=(shot,mode), daemon=True).start()
         except Exception as e:
-            self.log(f"Lỗi quét: {e}")
+            self.log(tr("log.scan_err", err=e))
         finally:
             self.window.show()
             self.window.tabs.setCurrentIndex(1)
@@ -1408,8 +1583,8 @@ class MangaTranslatorApp:
                 text = local_scan(shot, self.config.get("source_language", "auto"))
                 elapsed = time.perf_counter()-t0
                 self.usage.finish(elapsed, local=True)
-                self.signals.result_ready.emit(text or "Không tìm thấy chữ.")
-                self.signals.status_changed.emit(f"OCR Local hoàn tất ({elapsed:.2f}s)")
+                self.signals.result_ready.emit(text or tr("results.empty_ocr"))
+                self.signals.status_key_changed.emit("status.ocr_done", {"elapsed": elapsed})
                 return
             img = Image.fromarray(cv2.cvtColor(shot, cv2.COLOR_BGR2RGB))
             img.thumbnail((2400,2400))
@@ -1417,26 +1592,26 @@ class MangaTranslatorApp:
             img.save(buf, format="JPEG", quality=92)
             result = self._translate_auto(buf.getvalue(), 1, mode)
             self.signals.result_ready.emit(str(result.get("1", "")))
-            self.signals.status_changed.emit("Hoàn tất")
+            self.signals.status_key_changed.emit("status.done", {})
         except Exception as e:
-            self.log(f"Lỗi xử lý: {e}")
-            self.signals.status_changed.emit("Lỗi API" if isinstance(e, APIProblem) else "Lỗi xử lý")
+            self.log(tr("log.process_err", err=e))
+            self.signals.status_key_changed.emit("status.api_error" if isinstance(e, APIProblem) else "status.process_error", {})
         finally:
             self.is_busy = False
             self.mode = "original"
 
     def translate_text(self, text):
         if self.is_busy or not text.strip(): return
-        if QMessageBox.question(self.window, "Quyền riêng tư", "Gửi văn bản đang hiển thị tới API để dịch?") != QMessageBox.Yes: return
+        if QMessageBox.question(self.window, tr("dlg.privacy_title"), tr("dlg.privacy_text")) != QMessageBox.Yes: return
         self.is_busy = True
-        self.signals.status_changed.emit("Đang dịch văn bản")
+        self.signals.status_key_changed.emit("status.translating_text", {})
         def worker():
             try:
                 result = self._translate_auto(text, 1, "plain")
                 self.signals.result_ready.emit(result.get("1", ""))
-                self.signals.status_changed.emit("Hoàn tất")
+                self.signals.status_key_changed.emit("status.done", {})
             except Exception as e:
-                self.signals.status_changed.emit("Lỗi dịch văn bản")
+                self.signals.status_key_changed.emit("status.text_error", {})
                 self.log(str(classify(e)))
             finally: self.is_busy = False
         threading.Thread(target=worker, daemon=True).start()
@@ -1471,7 +1646,7 @@ class MangaTranslatorApp:
         if self.target_site:
             self.target_lock_label = self.target_site
         else:
-            fallback_label = strip_browser_suffix(self.target_title)[0] or self.target_title or "Cửa sổ hiện tại"
+            fallback_label = strip_browser_suffix(self.target_title)[0] or self.target_title or tr("status.current_window")
             self.target_lock_label = (fallback_label[:42] + "…") if len(fallback_label) > 42 else fallback_label
 
         with self.state_lock:
@@ -1479,10 +1654,10 @@ class MangaTranslatorApp:
             self.is_busy = False
 
         if self.target_site:
-            self.log(f">>> Đã chọn vùng {region} | Khóa site: '{self.target_site}' | Cửa sổ: '{self.target_title}'")
+            self.log(tr("log.locked_site", region=region, site=self.target_site, title=self.target_title))
         else:
-            self.log(f">>> Đã chọn vùng {region} | Khóa cửa sổ (fallback HWND): '{self.target_title}'")
-        self.signals.status_changed.emit(f"Đã khóa: {self.target_lock_label}")
+            self.log(tr("log.locked_window", region=region, title=self.target_title))
+        self.signals.status_key_changed.emit("status.locked", {"target": self.target_lock_label})
 
         if self.overlay is None:
             self.overlay = OverlayWindow(region, self.config)
@@ -1556,12 +1731,15 @@ class MangaTranslatorApp:
         self.paused = not self.paused
         if self.paused:
             self.target_active_cached = False
-            status_text = "ĐÃ TẠM DỪNG"
+            self.log(tr("log.state_changed", state=tr("log.state_paused")))
+            self.signals.status_key_changed.emit("status.paused", {})
         else:
             self._refresh_target_window_cache()
-            status_text = f"Đã khóa: {self.target_lock_label}" if (self.region and self.target_lock_label) else "ĐANG HOẠT ĐỘNG"
-        self.log(f">>> Trạng thái: {'ĐÃ TẠM DỪNG' if self.paused else 'ĐANG HOẠT ĐỘNG'}")
-        self.signals.status_changed.emit(status_text)
+            self.log(tr("log.state_changed", state=tr("log.state_active")))
+            if self.region and self.target_lock_label:
+                self.signals.status_key_changed.emit("status.locked", {"target": self.target_lock_label})
+            else:
+                self.signals.status_key_changed.emit("status.active", {})
 
     def _on_toggle_visibility(self):
         if self.overlay:
@@ -1573,27 +1751,27 @@ class MangaTranslatorApp:
 
     def _trigger_translate(self, source_label):
         if self.paused:
-            self.log(f"[Chặn {source_label}] Đang tạm dừng (bấm Alt+S để tiếp tục)")
+            self.log(tr("log.block_paused", source=source_label))
             return
         if self.mode != "original" or not self.running or not self.region or self.detector is None:
-            self.log(f"[Chặn {source_label}] running={self.running}, paused={self.paused}, region={self.region is not None}, detector={self.detector is not None}")
+            self.log(tr("log.block_state", source=source_label, running=self.running, paused=self.paused, region=(self.region is not None), detector=(self.detector is not None)))
             return
         is_active, reason, active_title = self._evaluate_target_window()
         if not is_active:
             if reason == "other_window":
-                self.log(f"[Chặn {source_label}] Đã chuyển sang cửa sổ khác: '{active_title}' (đang khóa: '{self.target_lock_label or self.target_title}')")
+                self.log(tr("log.block_other_window", source=source_label, active=active_title, target=(self.target_lock_label or self.target_title)))
             elif reason == "other_tab":
-                self.log(f"[Chặn {source_label}] Đang ở tab ngoài site '{self.target_site}': '{active_title}'")
+                self.log(tr("log.block_other_tab", source=source_label, site=self.target_site, active=active_title))
             elif reason.startswith("blocked_tab:"):
                 kw = reason.split(":", 1)[1]
-                self.log(f"[Chặn {source_label}] Tab nằm trong danh sách chặn ('{kw}'): '{active_title}'")
+                self.log(tr("log.block_blocked_tab", source=source_label, kw=kw, active=active_title))
             else:
-                self.log(f"[Chặn {source_label}] Lý do: {reason} | '{active_title}'")
+                self.log(tr("log.block_reason", source=source_label, reason=reason, active=active_title))
             return
 
         with self.state_lock:
             if self.is_busy:
-                self.log(f"[Chặn {source_label}] Đang kẹt is_busy=True")
+                self.log(tr("log.block_busy", source=source_label))
                 return
             self.is_busy = True
             self.request_id += 1
@@ -1605,12 +1783,12 @@ class MangaTranslatorApp:
                 shot = sct.grab(rect_phys)
                 img_np = np.array(shot)[:, :, :3]
 
-            self.log(f"[{source_label}] Đang quét & dịch...")
+            self.log(tr("log.scanning", source=source_label))
             self.last_thumb = None
             self.signals.clear_boxes.emit()
             self._process_pipeline(img_np, current_id)
         except Exception as e:
-            self.log(f"[Lỗi chụp]: {e}")
+            self.log(tr("log.capture_err", err=e))
             with self.state_lock:
                 if current_id == self.request_id:
                     self.is_busy = False
@@ -1673,7 +1851,7 @@ class MangaTranslatorApp:
                         if self.overlay and self.overlay.boxes:
                             self.signals.clear_boxes.emit()
                             self.last_thumb = None
-                            self.log(f"[Đổi trang] Tự ẩn overlay: '{self._last_checked_title}'")
+                            self.log(tr("log.page_changed", title=self._last_checked_title))
 
             if not active_now:
                 was_pressed = False
@@ -1707,7 +1885,7 @@ class MangaTranslatorApp:
                     if is_pressed and not was_pressed:
                         threading.Thread(
                             target=self._trigger_translate,
-                            args=("Chuột giữa",),
+                            args=(tr("source.middle_click"),),
                             daemon=True,
                         ).start()
                     was_pressed = is_pressed
@@ -1848,11 +2026,11 @@ class MangaTranslatorApp:
         if has_groq:
             available.append("groq")
         if not available:
-            raise APIProblem("key", "Chưa nhập API key. Vui lòng nhập key rồi bấm Lưu.")
+            raise APIProblem("key", tr("api.no_key"))
         if mode in ("gemini_only", "groq_only"):
             selected = mode.removesuffix("_only")
             if selected not in available:
-                raise APIProblem("key", "Chưa cấu hình API key cho nhà cung cấp đã chọn.")
+                raise APIProblem("key", tr("api.provider_no_key"))
             return [selected]
         if len(available) == 1:
             return available
@@ -1871,9 +2049,9 @@ class MangaTranslatorApp:
         order = sorted(available, key=sort_key)
         g_lat = self.api_stats["gemini"]["latency"]
         q_lat = self.api_stats["groq"]["latency"]
-        g_str = f"{g_lat:.2f}s" if g_lat is not None else "chưa đo"
-        q_str = f"{q_lat:.2f}s" if q_lat is not None else "chưa đo"
-        self.log(f"[Đo nghẽn] Gemini: {g_str} | Groq: {q_str} -> Ưu tiên: {order[0].upper()}")
+        g_str = f"{g_lat:.2f}s" if g_lat is not None else tr("log.unmeasured")
+        q_str = f"{q_lat:.2f}s" if q_lat is not None else tr("log.unmeasured")
+        self.log(tr("log.latency", gemini=g_str, groq=q_str, winner=order[0].upper()))
         return order
 
     def _translate_auto(self, jpeg_bytes, count, mode="original"):
@@ -1886,19 +2064,20 @@ class MangaTranslatorApp:
         errors = []
         for i, provider in enumerate(order):
             t0 = time.perf_counter()
-            self.log(f"[API] Gọi {provider.upper()} ({count} ô)...")
+            self.log(tr("log.api_calling", provider=provider.upper(), count=count))
             try:
                 if provider == "gemini":
                     res = self._translate_sprite_sheet_gemini(jpeg_bytes, count, mode)
                 else:
                     res = self._translate_sprite_sheet_groq(jpeg_bytes, count, mode)
                 if not isinstance(res, dict) or not any(str(n) in res for n in range(1, count+1)):
-                    raise APIProblem("response", "API trả về dữ liệu thiếu kết quả dịch.")
+                    raise APIProblem("response", tr("api.missing_result"))
                 elapsed = time.perf_counter() - t0
                 self._record_api_result(provider, elapsed=elapsed, ok=True)
                 self.usage.finish(elapsed)
-                self.log(f"[Tốc độ] {provider.upper()}: {elapsed:.2f}s")
-                self.signals.api_notice.emit(("Đã chuyển sang " + provider.upper() + " thành công. " + " | ".join(errors)) if errors else "", False)
+                self.log(tr("log.api_speed", provider=provider.upper(), elapsed=elapsed))
+                notice_text = tr("api.switched_ok", provider=provider.upper(), errors=" | ".join(errors)) if errors else ""
+                self.signals.api_notice.emit(notice_text, False)
                 return res
             except Exception as exc:
                 problem = classify(exc)
@@ -1907,7 +2086,7 @@ class MangaTranslatorApp:
                 errors.append(msg)
                 self.log(msg)
                 if i+1 < len(order):
-                    self.signals.api_notice.emit(msg + " Đang chuyển sang " + order[i+1].upper(), False)
+                    self.signals.api_notice.emit(tr("api.switching", msg=msg, next=order[i+1].upper()), False)
         message = " | ".join(errors)
         self.signals.api_notice.emit(message, True)
         raise APIProblem("all_failed", message)
@@ -1948,10 +2127,10 @@ class MangaTranslatorApp:
                 self.usage.response(getattr(getattr(response, "usage_metadata", None), "total_token_count", None))
                 feedback = getattr(response, "prompt_feedback", None)
                 if getattr(feedback, "block_reason", None):
-                    raise APIProblem("content", "Yêu cầu bị bộ lọc nội dung của Gemini chặn.")
+                    raise APIProblem("content", tr("api.gemini_blocked_req"))
                 for candidate in (getattr(response, "candidates", None) or []):
                     if str(getattr(candidate, "finish_reason", "")).split(".")[-1] in ("SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "RECITATION", "SPII"):
-                        raise APIProblem("content", "Phản hồi Gemini bị bộ lọc nội dung chặn.")
+                        raise APIProblem("content", tr("api.gemini_blocked_resp"))
                 raw_text = (response.text or "{}").strip()
                 parsed = json.loads(raw_text)
                 if isinstance(parsed, list):
@@ -2008,7 +2187,7 @@ class MangaTranslatorApp:
         self.usage.response((data.get("usage") or {}).get("total_tokens"))
         choice = data["choices"][0]
         if choice.get("finish_reason") == "content_filter" or choice.get("message", {}).get("refusal"):
-            raise APIProblem("content", "Phản hồi Groq bị bộ lọc nội dung chặn.")
+            raise APIProblem("content", tr("api.groq_blocked_resp"))
         text = choice["message"]["content"].strip()
         # self.log(f"[Groq raw]: {text[:250]}")  # In ra xem Groq trả về gì
         start, end = text.find("{"), text.rfind("}")
@@ -2035,17 +2214,17 @@ class MangaTranslatorApp:
             t0 = time.perf_counter()
             img_rgb = cv2.cvtColor(img_np, cv2.COLOR_BGR2RGB)
             raw_boxes = self.detector.detect(img_rgb)
-            self.log(f"[ONNX]: {time.perf_counter() - t0:.2f}s | {len(raw_boxes)} ô")
+            self.log(tr("log.onnx_detect", elapsed=(time.perf_counter() - t0), count=len(raw_boxes)))
             if self._is_stale(req_id) or not raw_boxes:
                 return
 
             src_lang = self.config.get("source_language", "auto")
             if src_lang in ("auto", "ja"):
                 clean_boxes = self._filter_furigana(raw_boxes)
-                self.log(f"[Furigana] {len(raw_boxes)} -> {len(clean_boxes)} ô")
+                self.log(tr("log.furigana", before=len(raw_boxes), after=len(clean_boxes)))
             else:
                 clean_boxes = raw_boxes
-                self.log(f"[Furigana] Bỏ qua (ngôn ngữ nguồn: {src_lang}) | {len(clean_boxes)} ô")
+                self.log(tr("log.furigana_skip", lang=src_lang, count=len(clean_boxes)))
             if not clean_boxes or self._is_stale(req_id):
                 return
 
@@ -2087,7 +2266,7 @@ class MangaTranslatorApp:
                         "cy": (cy1 + cy2) / 2,
                         "dark": is_dark,
                     })
-            self.log(f"[Gộp bóng thoại] {len(clusters)} cụm -> {len(cluster_meta)} ô hợp lệ")
+            self.log(tr("log.clusters", clusters=len(clusters), valid=len(cluster_meta)))
             if not cluster_meta or self._is_stale(req_id):
                 return
             row_h = max(80, int(img_pil.height * 0.12))
@@ -2099,7 +2278,7 @@ class MangaTranslatorApp:
             if not jpeg_bytes or self._is_stale(req_id):
                 return
 
-            self.log(f"[Sprite Sheet] {len(cluster_meta)} ô ({len(jpeg_bytes) / 1024:.1f} KB)")
+            self.log(tr("log.sprite", count=len(cluster_meta), kb=(len(jpeg_bytes) / 1024)))
             translations = self._translate_auto(jpeg_bytes, len(cluster_meta))
             if self._is_stale(req_id):
                 return
@@ -2111,7 +2290,7 @@ class MangaTranslatorApp:
                     final_items.append({"rect": meta["rect"], "text": vi_text, "dark": meta["dark"]})
 
             if final_items:
-                self.log(f"[Overlay] Hiển thị {len(final_items)}/{len(cluster_meta)} ô dịch")
+                self.log(tr("log.overlay_show", shown=len(final_items), total=len(cluster_meta)))
                 self.signals.update_boxes.emit(final_items, req_id)
                 time.sleep(0.15)
                 if not self._is_stale(req_id) and self._is_target_window_active():
@@ -2122,10 +2301,10 @@ class MangaTranslatorApp:
                     gray = cv2.cvtColor(after_np, cv2.COLOR_BGR2GRAY)
                     self.last_thumb = cv2.resize(gray, (64, 64), interpolation=cv2.INTER_AREA)
             else:
-                self.log(f"[Overlay] Không có bản dịch hợp lệ để hiển thị (API trả về {len(translations)} mục)")
+                self.log(tr("log.overlay_empty", returned=len(translations)))
         except Exception as e:
             if self.running:
-                self.log(f"[Lỗi]: {e}")
+                self.log(tr("log.pipeline_err", err=e))
         finally:
             with self.state_lock:
                 if req_id == self.request_id:

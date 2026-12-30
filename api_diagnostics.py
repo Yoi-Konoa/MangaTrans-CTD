@@ -1,4 +1,5 @@
 import json, socket, ssl, urllib.error
+from i18n import tr
 
 class APIProblem(Exception):
     def __init__(self, category, message, code=None):
@@ -19,22 +20,22 @@ def classify(exc):
     reason = getattr(exc, 'reason', exc)
     def p(category, message): return APIProblem(category, message, code)
     if code == 429 or 'resource_exhausted' in detail:
-        return p('quota', 'Đã chạm giới hạn lượt dùng hoặc quota. Kiểm tra hạn mức và thử lại sau.')
+        return p('quota', tr('api.err.quota'))
     if code == 402 or 'insufficient_quota' in detail or 'billing' in detail and code in (400,403):
-        return p('billing', 'Hạn mức thanh toán hoặc tín dụng API có vấn đề. Kiểm tra tài khoản.')
+        return p('billing', tr('api.err.billing'))
     if code == 401 or 'api_key_invalid' in detail or 'api key not valid' in detail:
-        return p('key', 'API key không hợp lệ hoặc đã bị thu hồi. Kiểm tra và lưu lại key.')
-    if code == 403: return p('blocked', 'API từ chối quyền truy cập. Kiểm tra quyền, khu vực, key và trạng thái tài khoản.')
+        return p('key', tr('api.err.key'))
+    if code == 403: return p('blocked', tr('api.err.blocked'))
     if code == 404 or 'model_not_found' in detail or 'model_decommissioned' in detail:
-        return p('model', 'Model không tồn tại, đã ngừng hỗ trợ hoặc tài khoản không có quyền dùng.')
+        return p('model', tr('api.err.model'))
     if code in (408,504) or isinstance(reason, (TimeoutError,socket.timeout)) or 'timeout' in type(exc).__name__.lower():
-        return p('timeout', 'API phản hồi quá lâu. Kiểm tra mạng và thử lại.')
+        return p('timeout', tr('api.err.timeout'))
     if isinstance(reason, ssl.SSLError) or 'certificate verify failed' in detail:
-        return p('tls', 'Lỗi chứng chỉ hoặc kết nối bảo mật TLS. Kiểm tra giờ hệ thống và mạng.')
-    if isinstance(reason, socket.gaierror): return p('network', 'Không phân giải được tên máy chủ API. Kiểm tra DNS và Internet.')
-    if code and code >= 500: return p('server', 'Máy chủ API đang lỗi hoặc quá tải. Thử lại sau.')
-    if code == 400: return p('request', 'API từ chối yêu cầu. Kiểm tra model, định dạng ảnh và cấu hình.')
+        return p('tls', tr('api.err.tls'))
+    if isinstance(reason, socket.gaierror): return p('network', tr('api.err.network'))
+    if code and code >= 500: return p('server', tr('api.err.server'))
+    if code == 400: return p('request', tr('api.err.request'))
     if isinstance(exc, (urllib.error.URLError, ConnectionError)) or 'connect' in type(exc).__name__.lower():
-        return p('network', 'Không kết nối được API. Kiểm tra Internet, proxy hoặc tường lửa.')
-    if isinstance(exc, (json.JSONDecodeError, KeyError, IndexError, AttributeError)): return p('response', 'API trả về dữ liệu không đúng định dạng hoặc thiếu nội dung.')
-    return p('unknown', 'Không thể hoàn thành yêu cầu API. Kiểm tra cấu hình và thử lại.')
+        return p('network', tr('api.err.network'))
+    if isinstance(exc, (json.JSONDecodeError, KeyError, IndexError, AttributeError)): return p('response', tr('api.err.response'))
+    return p('unknown', tr('api.err.unknown'))
