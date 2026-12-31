@@ -182,7 +182,9 @@ Released under the [MIT License](LICENSE). Third-party libraries (PySide6, OpenC
 ## Support the Project
 
 This tool is free and open source. If it saves you time and you want to chip in toward maintenance:
+(Vietnam only)
 
-- **Bank:** SACOMBANK — `0705113338` — `LUU PHUC THINH`
+<img width="289" height="305" alt="image" src="https://github.com/user-attachments/assets/19b974e2-adfc-4a94-8afa-cdbc09619605" />
+
 
 No donation is expected — a ⭐ **Star** on the repo or a bug report in **Issues** already goes a long way.
